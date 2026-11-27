@@ -6,7 +6,6 @@ import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
 class KantinCerdasApp extends StatelessWidget {
   const KantinCerdasApp({super.key});
-
   static const String appTitle = 'Kantin Cerdas';
   static const Locale indonesiaLocale = Locale('id', 'ID');
 
