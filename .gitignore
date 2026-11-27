@@ -1,0 +1,51 @@
+# Dart & Flutter
+.dart_tool/
+**/.dart_tool/
+.packages
+.pub/
+.pub-cache/
+build/
+**/build/
+coverage/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Local overrides
+pubspec_overrides.yaml
+**/pubspec_overrides.yaml
+
+# Environment & Secrets (Zero Secrets)
+.env
+.env.*
+!.env.example
+!**/.env.example
+secrets/
+**/google-services.json
+**/key.properties
+**/dart_defines.json
+*firebase-adminsdk*.json
+*service-account*.json
+*.jks
+*.keystore
+*.pem
+*.p12
+*.p8
+
+# Android local configuration & Gradle cache
+**/android/local.properties
+**/android/.gradle/
+
+# Logs & temporary files
+*.log
+*.tmp
+*.bak
+
+# IDE & OS
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+*.swp
+.DS_Store
+Thumbs.db

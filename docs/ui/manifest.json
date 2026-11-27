@@ -1,0 +1,424 @@
+{
+  "product": "Kantin Cerdas",
+  "revision": "2026-11-19",
+  "target": "Android-first",
+  "version": "1.0.0-UI-documentation-DRAFT",
+  "purpose": "UI specifications; not business-source replacement and not implementation proof",
+  "start_here": "00_MULAI_DI_SINI.md",
+  "global": [
+    "shared/01_STATUS_DAN_SUMBER.md",
+    "shared/02_SCOPE_DAN_ATURAN_RINGKAS.md",
+    "shared/03_DESIGN_SYSTEM.md",
+    "shared/04_NAVIGASI.md",
+    "shared/06_STATES_LOADING_ERROR.md"
+  ],
+  "screens": [
+    {
+      "id": "UI-ADMIN-001",
+      "path": "admin/UI-ADMIN-001_dashboard_dan_navigasi_admin_clean.md",
+      "design_status": "DRAFT",
+      "module": "admin",
+      "business_rule_refs": [
+        "ADMIN-005",
+        "ADMIN-001",
+        "ADMIN-004"
+      ]
+    },
+    {
+      "id": "UI-ADMIN-002",
+      "path": "admin/UI-ADMIN-002_daftar_dan_review_pengajuan_owner.md",
+      "design_status": "DRAFT",
+      "module": "admin",
+      "business_rule_refs": [
+        "ADMIN-001",
+        "ADMIN-002",
+        "CUSTOMER-006A",
+        "OWNER-002"
+      ]
+    },
+    {
+      "id": "UI-ADMIN-003",
+      "path": "admin/UI-ADMIN-003_pengelolaan_pengguna_dan_aktivasi_kembali.md",
+      "design_status": "DRAFT",
+      "module": "admin",
+      "business_rule_refs": [
+        "ADMIN-003",
+        "ADMIN-003A",
+        "ADMIN-003B",
+        "ADMIN-005",
+        "AUTH-003"
+      ]
+    },
+    {
+      "id": "UI-ADMIN-004",
+      "path": "admin/UI-ADMIN-004_daftar_dan_detail_kantin_read_only.md",
+      "design_status": "DRAFT",
+      "module": "admin",
+      "business_rule_refs": [
+        "ADMIN-004",
+        "OWNER-002",
+        "ADMIN-003B"
+      ]
+    },
+    {
+      "id": "UI-ADMIN-005",
+      "path": "admin/UI-ADMIN-005_akun_admin_dan_pengaturan.md",
+      "design_status": "DRAFT",
+      "module": "admin",
+      "business_rule_refs": [
+        "ADMIN-005",
+        "AUTH-003",
+        "AUTH-004",
+        "AUTH-005"
+      ]
+    },
+    {
+      "id": "UI-AI-001",
+      "path": "ai/UI-AI-001_food_assistant_chat_dan_rekomendasi.md",
+      "design_status": "DRAFT",
+      "module": "ai",
+      "business_rule_refs": [
+        "AI-001",
+        "AI-002",
+        "AI-003",
+        "AI-004",
+        "AI-005",
+        "AI-006",
+        "AI-006A",
+        "AI-006B",
+        "AI-TECH-001"
+      ]
+    },
+    {
+      "id": "UI-AUTH-001",
+      "path": "auth/02_LOGIN_UI_AUTH_001.md",
+      "design_status": "LOCKED",
+      "module": "auth",
+      "business_rule_refs": [
+        "AUTH-001",
+        "AUTH-002",
+        "AUTH-003",
+        "AUTH-004",
+        "AUTH-005",
+        "AUTH-005A"
+      ]
+    },
+    {
+      "id": "UI-AUTH-002A",
+      "path": "auth/03_REGISTRASI_LANGKAH_1_UI_AUTH_002A.md",
+      "design_status": "DRAFT",
+      "module": "auth",
+      "business_rule_refs": [
+        "AUTH-001",
+        "AUTH-002",
+        "AUTH-003",
+        "AUTH-004",
+        "AUTH-005",
+        "AUTH-005A"
+      ]
+    },
+    {
+      "id": "UI-AUTH-002B",
+      "path": "auth/04_REGISTRASI_LANGKAH_2_UI_AUTH_002B.md",
+      "design_status": "DRAFT",
+      "module": "auth",
+      "business_rule_refs": [
+        "AUTH-001",
+        "AUTH-002",
+        "AUTH-003",
+        "AUTH-004",
+        "AUTH-005",
+        "AUTH-005A"
+      ]
+    },
+    {
+      "id": "UI-AUTH-003",
+      "path": "auth/05_VERIFIKASI_EMAIL_UI_AUTH_003.md",
+      "design_status": "DRAFT",
+      "module": "auth",
+      "business_rule_refs": [
+        "AUTH-001",
+        "AUTH-002",
+        "AUTH-003",
+        "AUTH-004",
+        "AUTH-005",
+        "AUTH-005A"
+      ]
+    },
+    {
+      "id": "UI-AUTH-004A",
+      "path": "auth/06_LUPA_PASSWORD_UI_AUTH_004A.md",
+      "design_status": "DRAFT",
+      "module": "auth",
+      "business_rule_refs": [
+        "AUTH-001",
+        "AUTH-002",
+        "AUTH-003",
+        "AUTH-004",
+        "AUTH-005",
+        "AUTH-005A"
+      ]
+    },
+    {
+      "id": "UI-AUTH-004C",
+      "path": "auth/07_RESET_PASSWORD_UI_AUTH_004C.md",
+      "design_status": "DRAFT",
+      "module": "auth",
+      "business_rule_refs": [
+        "AUTH-001",
+        "AUTH-002",
+        "AUTH-003",
+        "AUTH-004",
+        "AUTH-005",
+        "AUTH-005A"
+      ]
+    },
+    {
+      "id": "UI-CUSTOMER-001",
+      "path": "customer/UI-CUSTOMER-001_beranda_customer.md",
+      "design_status": "LOCKED",
+      "module": "customer",
+      "business_rule_refs": [
+        "CUSTOMER-001",
+        "ORDER-007",
+        "OWNER-002A",
+        "ADMIN-003B"
+      ]
+    },
+    {
+      "id": "UI-CUSTOMER-002",
+      "path": "customer/UI-CUSTOMER-002_detail_kantin_dan_daftar_menu.md",
+      "design_status": "LOCKED",
+      "module": "customer",
+      "business_rule_refs": [
+        "CUSTOMER-002",
+        "OWNER-001",
+        "OWNER-002A",
+        "OWNER-003",
+        "ORDER-007",
+        "OWNER-005"
+      ]
+    },
+    {
+      "id": "UI-CUSTOMER-003",
+      "path": "customer/UI-CUSTOMER-003_detail_menu.md",
+      "design_status": "DRAFT",
+      "module": "customer",
+      "business_rule_refs": [
+        "ORDER-009",
+        "ORDER-010",
+        "ORDER-005",
+        "OWNER-005",
+        "CUSTOMER-002"
+      ]
+    },
+    {
+      "id": "UI-CUSTOMER-004",
+      "path": "customer/UI-CUSTOMER-004_keranjang.md",
+      "design_status": "DRAFT",
+      "module": "customer",
+      "business_rule_refs": [
+        "ORDER-005",
+        "ORDER-006",
+        "ORDER-008",
+        "ORDER-009",
+        "ORDER-010",
+        "OWNER-005A"
+      ]
+    },
+    {
+      "id": "UI-CUSTOMER-005",
+      "path": "customer/UI-CUSTOMER-005_checkout_dan_konfirmasi_pesanan.md",
+      "design_status": "DRAFT",
+      "module": "customer",
+      "business_rule_refs": [
+        "ORDER-004",
+        "ORDER-005",
+        "ORDER-006",
+        "ORDER-008",
+        "ORDER-009",
+        "ORDER-010",
+        "ORDER-011",
+        "CUSTOMER-004"
+      ]
+    },
+    {
+      "id": "UI-CUSTOMER-006",
+      "path": "customer/UI-CUSTOMER-006_detail_pesanan_timeline_dan_barcode.md",
+      "design_status": "DRAFT",
+      "module": "customer",
+      "business_rule_refs": [
+        "CUSTOMER-005",
+        "ORDER-001",
+        "ORDER-004",
+        "ORDER-013",
+        "ORDER-013B",
+        "ORDER-015",
+        "ORDER-016"
+      ]
+    },
+    {
+      "id": "UI-CUSTOMER-007",
+      "path": "customer/UI-CUSTOMER-007_pesanan_aktif_dan_riwayat.md",
+      "design_status": "DRAFT",
+      "module": "customer",
+      "business_rule_refs": [
+        "CUSTOMER-006",
+        "ORDER-017",
+        "ORDER-013B"
+      ]
+    },
+    {
+      "id": "UI-CUSTOMER-008",
+      "path": "customer/UI-CUSTOMER-008_pencarian_global.md",
+      "design_status": "DRAFT",
+      "module": "customer",
+      "business_rule_refs": [
+        "CUSTOMER-003",
+        "CUSTOMER-001",
+        "OWNER-005"
+      ]
+    },
+    {
+      "id": "UI-CUSTOMER-009",
+      "path": "customer/UI-CUSTOMER-009_profil_customer.md",
+      "design_status": "DRAFT",
+      "module": "customer",
+      "business_rule_refs": [
+        "CUSTOMER-006",
+        "ADMIN-001",
+        "ADMIN-002",
+        "AUTH-003"
+      ]
+    },
+    {
+      "id": "UI-CUSTOMER-010",
+      "path": "customer/UI-CUSTOMER-010_pengajuan_pemilik_kantin.md",
+      "design_status": "DRAFT",
+      "module": "customer",
+      "business_rule_refs": [
+        "ADMIN-001",
+        "ADMIN-002",
+        "CUSTOMER-006A",
+        "OWNER-002"
+      ]
+    },
+    {
+      "id": "UI-CUSTOMER-011",
+      "path": "customer/UI-CUSTOMER-011_edit_profil_dan_pengaturan_akun.md",
+      "design_status": "DRAFT",
+      "module": "customer",
+      "business_rule_refs": [
+        "AUTH-005",
+        "AUTH-005A",
+        "AUTH-004",
+        "CUSTOMER-006"
+      ]
+    },
+    {
+      "id": "UI-OWNER-001",
+      "path": "owner/UI-OWNER-001_beranda_dan_navigasi_owner.md",
+      "design_status": "DRAFT",
+      "module": "owner",
+      "business_rule_refs": [
+        "OWNER-002",
+        "OWNER-002B",
+        "OWNER-006",
+        "ORDER-007",
+        "ORDER-012"
+      ]
+    },
+    {
+      "id": "UI-OWNER-002",
+      "path": "owner/UI-OWNER-002_pembuatan_dan_pengelolaan_profil_kantin.md",
+      "design_status": "DRAFT",
+      "module": "owner",
+      "business_rule_refs": [
+        "OWNER-001",
+        "OWNER-002",
+        "OWNER-002A",
+        "OWNER-002B",
+        "OWNER-003",
+        "ORDER-007",
+        "ORDER-012"
+      ]
+    },
+    {
+      "id": "UI-OWNER-003",
+      "path": "owner/UI-OWNER-003_pengelolaan_kategori_menu_clean.md",
+      "design_status": "DRAFT",
+      "module": "owner",
+      "business_rule_refs": [
+        "OWNER-004",
+        "OWNER-004A",
+        "OWNER-005"
+      ]
+    },
+    {
+      "id": "UI-OWNER-004",
+      "path": "owner/UI-OWNER-004_daftar_menu_tambah_edit_dan_arsip.md",
+      "design_status": "DRAFT",
+      "module": "owner",
+      "business_rule_refs": [
+        "OWNER-004",
+        "OWNER-005",
+        "OWNER-005A",
+        "OWNER-002",
+        "ORDER-005",
+        "ORDER-011"
+      ]
+    },
+    {
+      "id": "UI-OWNER-005",
+      "path": "owner/UI-OWNER-005_daftar_pesanan_owner.md",
+      "design_status": "DRAFT",
+      "module": "owner",
+      "business_rule_refs": [
+        "OWNER-006",
+        "ORDER-017",
+        "ORDER-013B",
+        "ORDER-015"
+      ]
+    },
+    {
+      "id": "UI-OWNER-006",
+      "path": "owner/UI-OWNER-006_detail_pesanan_dan_tindakan_owner.md",
+      "design_status": "DRAFT",
+      "module": "owner",
+      "business_rule_refs": [
+        "ORDER-001",
+        "ORDER-003",
+        "ORDER-004",
+        "ORDER-011",
+        "ORDER-012",
+        "ORDER-013",
+        "ORDER-013A",
+        "ORDER-013B",
+        "ORDER-014",
+        "ORDER-015"
+      ]
+    },
+    {
+      "id": "UI-OWNER-007",
+      "path": "owner/UI-OWNER-007_cari_dan_pindai_pesanan.md",
+      "design_status": "DRAFT",
+      "module": "owner",
+      "business_rule_refs": [
+        "ORDER-015",
+        "BARCODE-TECH-001"
+      ]
+    },
+    {
+      "id": "UI-OWNER-008",
+      "path": "owner/UI-OWNER-008_akun_owner_dan_beralih_ke_customer.md",
+      "design_status": "DRAFT",
+      "module": "owner",
+      "business_rule_refs": [
+        "AUTH-003",
+        "AUTH-005",
+        "CUSTOMER-006",
+        "OWNER-002"
+      ]
+    }
+  ]
+}
