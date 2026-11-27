@@ -52,6 +52,9 @@ class AiProviderConfig {
   const AiProviderConfig.disabled() : this();
 
   static const String approvedFreeTierModel = 'gemini-3.5-flash-lite';
+  static const String officialGeminiHost = 'generativelanguage.googleapis.com';
+  static const String officialGeminiBaseUrl =
+      'https://generativelanguage.googleapis.com/v1beta';
   static const int maxCustomerDailyLimit = 10;
 
   final bool enabled;
@@ -210,37 +213,46 @@ class AiProviderConfig {
     );
   }
 
-  /// Resolves the exact HTTPS endpoint URL only when safe and non-placeholder.
-  /// Never supplies a default URL or accepts `.invalid` / non-HTTPS hosts.
+  /// Resolves the exact HTTPS endpoint URL only when safe and targeting the
+  /// official Gemini API host with the approved Free Tier model.
+  /// Never supplies a default URL or accepts arbitrary/non-HTTPS hosts.
   Uri? resolveEndpointUri() {
     final trimmed = baseUrl.trim();
     if (trimmed.isEmpty) return null;
+    if (model.trim() != approvedFreeTierModel) return null;
+
     final parsed = Uri.tryParse(trimmed);
     if (parsed == null ||
         parsed.scheme.toLowerCase() != 'https' ||
-        parsed.host.trim().isEmpty ||
+        parsed.host.toLowerCase() != officialGeminiHost ||
+        parsed.hasPort ||
         parsed.userInfo.isNotEmpty ||
-        parsed.queryParameters.containsKey('key')) {
+        parsed.hasQuery ||
+        parsed.hasFragment) {
       return null;
     }
-    final host = parsed.host.toLowerCase();
-    if (host == 'localhost' ||
-        host.endsWith('.invalid') ||
-        host.endsWith('.local') ||
-        host == '127.0.0.1' ||
-        host == '0.0.0.0') {
-      return null;
+
+    const expectedEndpointPath =
+        '/v1beta/models/$approvedFreeTierModel:generateContent';
+    final normalizedPath = parsed.path.replaceFirst(RegExp(r'/+$'), '');
+
+    if (normalizedPath.isEmpty || normalizedPath == '/v1beta') {
+      return Uri(
+        scheme: 'https',
+        host: officialGeminiHost,
+        path: expectedEndpointPath,
+      );
     }
-    if (trimmed.contains(':generateContent')) {
-      return parsed;
+
+    if (normalizedPath == expectedEndpointPath) {
+      return Uri(
+        scheme: 'https',
+        host: officialGeminiHost,
+        path: expectedEndpointPath,
+      );
     }
-    final normalizedPath = parsed.path.endsWith('/')
-        ? parsed.path.substring(0, parsed.path.length - 1)
-        : parsed.path;
-    final suffix = normalizedPath.isEmpty
-        ? '/v1beta/models/${model.trim()}:generateContent'
-        : '$normalizedPath/models/${model.trim()}:generateContent';
-    return parsed.replace(path: suffix);
+
+    return null;
   }
 
   static int _readInt(

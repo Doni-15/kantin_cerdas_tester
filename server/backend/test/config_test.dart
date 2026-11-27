@@ -116,6 +116,72 @@ void main() {
         await directory.delete(recursive: true);
       }
     });
+
+    test('strips UTF-8 BOM and supports export prefix', () async {
+      final directory = await Directory.systemTemp.createTemp();
+
+      try {
+        final envFile = File('${directory.path}/.env');
+        await envFile.writeAsString(
+          "\uFEFFexport APP_NAME='Kantin Cerdas'\nSERVER_PORT=8081\n",
+        );
+
+        final config = await EnvConfig.load(
+          envFilePath: envFile.path,
+          systemEnvironment: {},
+        );
+
+        expect(config['APP_NAME'], 'Kantin Cerdas');
+        expect(config['SERVER_PORT'], '8081');
+      } finally {
+        await directory.delete(recursive: true);
+      }
+    });
+
+    test('rejects duplicate keys in .env file', () async {
+      final directory = await Directory.systemTemp.createTemp();
+
+      try {
+        final envFile = File('${directory.path}/.env');
+        await envFile.writeAsString('SERVER_PORT=8080\nSERVER_PORT=9090\n');
+
+        await expectLater(
+          () =>
+              EnvConfig.load(envFilePath: envFile.path, systemEnvironment: {}),
+          throwsFormatException,
+        );
+      } finally {
+        await directory.delete(recursive: true);
+      }
+    });
+
+    test('rejects unclosed quotes and invalid variable names', () async {
+      final directory = await Directory.systemTemp.createTemp();
+
+      try {
+        final unclosedFile = File('${directory.path}/unclosed.env');
+        await unclosedFile.writeAsString('APP_NAME="unclosed\n');
+        await expectLater(
+          () => EnvConfig.load(
+            envFilePath: unclosedFile.path,
+            systemEnvironment: {},
+          ),
+          throwsFormatException,
+        );
+
+        final badNameFile = File('${directory.path}/badname.env');
+        await badNameFile.writeAsString('123_INVALID=abc\n');
+        await expectLater(
+          () => EnvConfig.load(
+            envFilePath: badNameFile.path,
+            systemEnvironment: {},
+          ),
+          throwsFormatException,
+        );
+      } finally {
+        await directory.delete(recursive: true);
+      }
+    });
   });
 
   group('AppConfig', () {
@@ -126,6 +192,9 @@ void main() {
             validEnvironment(
               overrides: {
                 'APP_ENV': environment,
+                'APP_DEBUG': environment == 'development' ? 'true' : 'false',
+                'AUTH_REQUIRE_EMAIL_VERIFIED': 'true',
+                'LOG_INCLUDE_STACK_TRACE': 'false',
                 'AUTH_GOOGLE_ENABLED': 'true',
               },
             ),
@@ -144,6 +213,9 @@ void main() {
             validEnvironment(
               overrides: {
                 'APP_ENV': 'production',
+                'APP_DEBUG': 'false',
+                'AUTH_REQUIRE_EMAIL_VERIFIED': 'true',
+                'LOG_INCLUDE_STACK_TRACE': 'false',
                 'AUTH_GOOGLE_ENABLED': 'true',
                 'AUTH_GOOGLE_PRODUCTION_VERIFIED': 'true',
               },
@@ -159,6 +231,9 @@ void main() {
             validEnvironment(
               overrides: {
                 'APP_ENV': 'production',
+                'APP_DEBUG': 'false',
+                'AUTH_REQUIRE_EMAIL_VERIFIED': 'true',
+                'LOG_INCLUDE_STACK_TRACE': 'false',
                 'AUTH_GOOGLE_ENABLED': 'false',
                 'AUTH_GOOGLE_PRODUCTION_VERIFIED': 'true',
               },
@@ -169,6 +244,137 @@ void main() {
         expect(disabledDespiteVerified.auth.googleEnabled, isFalse);
       },
     );
+
+    test(
+      'enforces production safety guards for debug, stack trace, and email verification',
+      () {
+        final baseProd = validEnvironment(
+          overrides: {
+            'APP_ENV': 'production',
+            'APP_DEBUG': 'false',
+            'LOG_INCLUDE_STACK_TRACE': 'false',
+            'AUTH_REQUIRE_EMAIL_VERIFIED': 'true',
+          },
+        );
+
+        final validProd = AppConfig.fromEnv(EnvConfig.fromMap(baseProd));
+        expect(validProd.isProduction, isTrue);
+        expect(validProd.debug, isFalse);
+        expect(validProd.logging.includeStackTrace, isFalse);
+        expect(validProd.auth.requireEmailVerified, isTrue);
+
+        expect(
+          () => AppConfig.fromEnv(
+            EnvConfig.fromMap({...baseProd, 'APP_DEBUG': 'true'}),
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => AppConfig.fromEnv(
+            EnvConfig.fromMap({...baseProd, 'LOG_INCLUDE_STACK_TRACE': 'true'}),
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => AppConfig.fromEnv(
+            EnvConfig.fromMap({
+              ...baseProd,
+              'AUTH_REQUIRE_EMAIL_VERIFIED': 'false',
+            }),
+          ),
+          throwsFormatException,
+        );
+      },
+    );
+
+    test(
+      'supports complete development, staging, and production profiles with disabled external services',
+      () {
+        for (final profile in [
+          (
+            env: 'development',
+            debug: 'true',
+            host: '127.0.0.1',
+            allowedHosts: '*',
+            logFormat: 'text',
+          ),
+          (
+            env: 'staging',
+            debug: 'false',
+            host: '0.0.0.0',
+            allowedHosts: 'staging.example.test,healthcheck.railway.app',
+            logFormat: 'json',
+          ),
+          (
+            env: 'production',
+            debug: 'false',
+            host: '0.0.0.0',
+            allowedHosts: 'api.example.test,healthcheck.railway.app',
+            logFormat: 'json',
+          ),
+        ]) {
+          final cfg = AppConfig.fromEnv(
+            EnvConfig.fromMap(
+              validEnvironment(
+                  overrides: {
+                    'APP_ENV': profile.env,
+                    'APP_DEBUG': profile.debug,
+                    'SERVER_HOST': profile.host,
+                    'SECURITY_ALLOWED_HOSTS': profile.allowedHosts,
+                    'LOG_FORMAT': profile.logFormat,
+                    'LOG_INCLUDE_STACK_TRACE': 'false',
+                    'AUTH_REQUIRE_EMAIL_VERIFIED': 'true',
+                    'AUTH_GOOGLE_ENABLED': 'false',
+                    'AUTH_GOOGLE_PRODUCTION_VERIFIED': 'false',
+                  },
+                )
+                ..remove('SUPABASE_PROJECT_REF')
+                ..remove('AUTH_JWKS_URL')
+                ..remove('AUTH_JWT_ISSUER')
+                ..remove('STORAGE_PUBLIC_BASE_URL'),
+            ),
+          );
+          expect(cfg.environment.name, profile.env);
+          expect(cfg.auth.googleEnabled, isFalse);
+          expect(cfg.auth.requireEmailVerified, isTrue);
+        }
+      },
+    );
+
+    test('rejects empty list values strictly without leaking secrets', () {
+      for (final key in [
+        'AUTH_JWT_ALLOWED_ALGORITHMS',
+        'SECURITY_ALLOWED_HOSTS',
+        'CORS_ALLOWED_ORIGINS',
+        'STORAGE_ALLOWED_IMAGE_TYPES',
+      ]) {
+        expect(
+          () => AppConfig.fromEnv(
+            EnvConfig.fromMap(validEnvironment(overrides: {key: ''})),
+          ),
+          throwsFormatException,
+          reason: '$key empty must throw FormatException',
+        );
+      }
+
+      const secretSentinel = 'invalid_secret_value_do_not_echo_99999';
+      expect(
+        () => AppConfig.fromEnv(
+          EnvConfig.fromMap(
+            validEnvironment(
+              overrides: {'SUPABASE_SECRET_KEY': secretSentinel},
+            ),
+          ),
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            isNot(contains(secretSentinel)),
+          ),
+        ),
+      );
+    });
 
     test('loads all configuration groups', () {
       final config = AppConfig.fromEnv(EnvConfig.fromMap(validEnvironment()));

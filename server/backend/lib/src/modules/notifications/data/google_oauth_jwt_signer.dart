@@ -91,16 +91,17 @@ class GoogleOAuth2TokenProvider {
     );
     final assertion = signer.createSignedAssertion(now: now);
 
-    final response = await _httpClient
-        .post(
-          Uri.parse(tokenUri),
-          headers: const {'content-type': 'application/x-www-form-urlencoded'},
-          body: {
-            'grant_type': 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-            'assertion': assertion,
-          },
-        )
-        .timeout(timeout);
+    final request = http.Request('POST', Uri.parse(tokenUri))
+      ..followRedirects = false
+      ..headers['content-type'] = 'application/x-www-form-urlencoded'
+      ..bodyFields = {
+        'grant_type': 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        'assertion': assertion,
+      };
+    final response = await () async {
+      final streamed = await _httpClient.send(request);
+      return http.Response.fromStream(streamed);
+    }().timeout(timeout);
 
     if (response.statusCode != 200) {
       throw StateError('OAUTH_TOKEN_HTTP_${response.statusCode}');

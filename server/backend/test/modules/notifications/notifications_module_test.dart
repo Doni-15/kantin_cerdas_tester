@@ -54,16 +54,16 @@ void main() {
       expect(cfg.fcmMaxRetryAttempts, 5);
     });
 
-    test('fails closed if FCM_ENABLED=true without full credentials', () {
-      final cfg = NotificationsConfig.fromEnv(
-        EnvConfig.fromMap(const {
-          'FCM_ENABLED': 'true',
-          'FCM_PROJECT_ID': 'demo-project',
-        }),
+    test('rejects FCM_ENABLED=true without full credentials (fail-fast)', () {
+      expect(
+        () => NotificationsConfig.fromEnv(
+          EnvConfig.fromMap(const {
+            'FCM_ENABLED': 'true',
+            'FCM_PROJECT_ID': 'demo-project',
+          }),
+        ),
+        throwsFormatException,
       );
-      expect(cfg.fcmEnabled, isTrue);
-      expect(cfg.hasCompleteFcmCredentials, isFalse);
-      expect(cfg.isFcmActive, isFalse);
     });
   });
 
@@ -420,7 +420,7 @@ void main() {
               'FCM_PROJECT_ID': 'demo-proj',
               'FCM_CLIENT_EMAIL': 'test@example.invalid',
               'FCM_PRIVATE_KEY': 'synthetic-placeholder',
-              'FCM_API_BASE_URL': 'https://fcm.example.invalid',
+              'FCM_API_BASE_URL': 'https://fcm.googleapis.com',
             }),
           );
           final transport = HttpFcmTransport(

@@ -117,7 +117,7 @@ void main() {
             'AI_PRIVACY_AUDIENCE_VERIFIED': 'true',
             'AI_PROJECT_DAILY_CAP': '50',
             'GEMINI_API_BASE_URL':
-                'https://generativelanguage.example.test/v1beta',
+                'https://generativelanguage.googleapis.com/v1beta',
           }),
         );
         expect(emptyKeyCfg.validateActivation().isValid, isFalse);
@@ -132,7 +132,7 @@ void main() {
             'GEMINI_API_KEY': 'test-only-key',
             'GEMINI_MODEL': 'gemini-2.5-pro',
             'GEMINI_API_BASE_URL':
-                'https://generativelanguage.example.test/v1beta',
+                'https://generativelanguage.googleapis.com/v1beta',
           }),
         );
         expect(paidModelCfg.validateActivation().isValid, isFalse);
@@ -298,7 +298,7 @@ void main() {
       AiProviderConfig enabledTestConfig() => const AiProviderConfig(
         enabled: true,
         apiKey: 'fake-test-secret',
-        baseUrl: 'https://generativelanguage.example.test/v1beta',
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
         model: 'gemini-3.5-flash-lite',
         freeTierVerified: true,
         audiencePrivacyVerified: true,

@@ -79,7 +79,7 @@ class AuthConfig {
       requireEmailVerified: readEnvBool(
         env,
         'AUTH_REQUIRE_EMAIL_VERIFIED',
-        defaultValue: false,
+        defaultValue: true,
       ),
       webOrigin: _readWebOrigin(env),
       googleEnabled:

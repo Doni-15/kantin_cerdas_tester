@@ -26,8 +26,8 @@ class NotificationsConfig {
       fcmProjectId = '',
       fcmClientEmail = '',
       fcmPrivateKey = '',
-      fcmTokenUri = 'https://oauth2.googleapis.com/token',
-      fcmApiBaseUrl = 'https://fcm.googleapis.com',
+      fcmTokenUri = officialFcmTokenUri,
+      fcmApiBaseUrl = officialFcmApiBaseUrl,
       fcmRequestTimeout = const Duration(seconds: 10),
       fcmMaxRetryAttempts = 5,
       fcmWorkerEnabled = false,
@@ -36,6 +36,10 @@ class NotificationsConfig {
       realtimeSignalPollInterval = const Duration(milliseconds: 500),
       realtimeStreamHeartbeat = const Duration(seconds: 15),
       realtimeSessionRecheck = const Duration(seconds: 5);
+
+  static const String officialFcmTokenUri =
+      'https://oauth2.googleapis.com/token';
+  static const String officialFcmApiBaseUrl = 'https://fcm.googleapis.com';
 
   final bool fcmEnabled;
   final String fcmProjectId;
@@ -60,75 +64,99 @@ class NotificationsConfig {
   bool get isFcmActive => fcmEnabled && hasCompleteFcmCredentials;
 
   factory NotificationsConfig.fromEnv(EnvConfig env) {
-    final fcmEnabled = _readBool(env, 'FCM_ENABLED', defaultValue: false);
+    final fcmEnabled = readEnvBool(env, 'FCM_ENABLED', defaultValue: false);
     final fcmProjectId = readEnvString(env, 'FCM_PROJECT_ID');
     final fcmClientEmail = readEnvString(env, 'FCM_CLIENT_EMAIL');
     final fcmPrivateKey = readEnvString(
       env,
       'FCM_PRIVATE_KEY',
     ).replaceAll(r'\n', '\n');
-    final fcmTokenUri = readEnvString(
-      env,
-      'FCM_TOKEN_URI',
-      defaultValue: 'https://oauth2.googleapis.com/token',
+    final fcmTokenUri = _validateFcmTokenUri(
+      readEnvString(env, 'FCM_TOKEN_URI', defaultValue: officialFcmTokenUri),
     );
-    final fcmApiBaseUrl = readEnvString(
-      env,
-      'FCM_API_BASE_URL',
-      defaultValue: 'https://fcm.googleapis.com',
+    final fcmApiBaseUrl = _validateFcmApiBaseUrl(
+      readEnvString(
+        env,
+        'FCM_API_BASE_URL',
+        defaultValue: officialFcmApiBaseUrl,
+      ),
     );
-    final timeoutSeconds = _readInt(
+    final timeoutSeconds = readEnvInt(
       env,
       'FCM_REQUEST_TIMEOUT_SECONDS',
       defaultValue: 10,
       min: 2,
       max: 30,
     );
-    final maxRetries = _readInt(
+    final maxRetries = readEnvInt(
       env,
       'FCM_MAX_RETRY_ATTEMPTS',
       defaultValue: 5,
       min: 1,
       max: 10,
     );
-    final workerEnabled = _readBool(
+    final workerEnabled = readEnvBool(
       env,
       'FCM_WORKER_ENABLED',
       defaultValue: fcmEnabled,
     );
-    final workerIntervalSeconds = _readInt(
+    final workerIntervalSeconds = readEnvInt(
       env,
       'FCM_WORKER_POLL_INTERVAL_SECONDS',
       defaultValue: 3,
       min: 1,
       max: 60,
     );
-    final supabaseBroadcastEnabled = _readBool(
+    final supabaseBroadcastEnabled = readEnvBool(
       env,
       'REALTIME_SUPABASE_BROADCAST_ENABLED',
       defaultValue: false,
     );
-    final signalPollMs = _readInt(
+    final signalPollMs = readEnvInt(
       env,
       'REALTIME_SIGNAL_POLL_INTERVAL_MS',
       defaultValue: 500,
       min: 100,
       max: 10000,
     );
-    final heartbeatSeconds = _readInt(
+    final heartbeatSeconds = readEnvInt(
       env,
       'REALTIME_STREAM_HEARTBEAT_SECONDS',
       defaultValue: 15,
       min: 5,
       max: 60,
     );
-    final sessionRecheckSeconds = _readInt(
+    final sessionRecheckSeconds = readEnvInt(
       env,
       'REALTIME_SESSION_RECHECK_SECONDS',
       defaultValue: 5,
       min: 1,
       max: 30,
     );
+
+    if (!fcmEnabled && workerEnabled) {
+      throw const FormatException(
+        'FCM_WORKER_ENABLED tidak boleh bernilai true ketika FCM_ENABLED=false.',
+      );
+    }
+
+    if (fcmEnabled) {
+      if (fcmProjectId.isEmpty) {
+        throw const FormatException(
+          'FCM_PROJECT_ID wajib diisi ketika FCM_ENABLED=true.',
+        );
+      }
+      if (fcmClientEmail.isEmpty) {
+        throw const FormatException(
+          'FCM_CLIENT_EMAIL wajib diisi ketika FCM_ENABLED=true.',
+        );
+      }
+      if (fcmPrivateKey.isEmpty) {
+        throw const FormatException(
+          'FCM_PRIVATE_KEY wajib diisi ketika FCM_ENABLED=true.',
+        );
+      }
+    }
 
     return NotificationsConfig(
       fcmEnabled: fcmEnabled,
@@ -148,29 +176,40 @@ class NotificationsConfig {
     );
   }
 
-  static bool _readBool(
-    EnvConfig env,
-    String key, {
-    required bool defaultValue,
-  }) {
-    final value = env[key]?.trim().toLowerCase();
-    if (value == null || value.isEmpty) return defaultValue;
-    return value == 'true' || value == '1';
+  static String _validateFcmTokenUri(String rawValue) {
+    final uri = Uri.tryParse(rawValue);
+    if (uri == null ||
+        uri.scheme.toLowerCase() != 'https' ||
+        uri.host.toLowerCase() != 'oauth2.googleapis.com' ||
+        uri.hasPort ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        uri.path != '/token') {
+      throw const FormatException(
+        'FCM_TOKEN_URI harus berupa endpoint HTTPS resmi Google '
+        '($officialFcmTokenUri).',
+      );
+    }
+    return officialFcmTokenUri;
   }
 
-  static int _readInt(
-    EnvConfig env,
-    String key, {
-    required int defaultValue,
-    required int min,
-    required int max,
-  }) {
-    final raw = env[key]?.trim();
-    if (raw == null || raw.isEmpty) return defaultValue;
-    final parsed = int.tryParse(raw);
-    if (parsed == null) return defaultValue;
-    if (parsed < min) return min;
-    if (parsed > max) return max;
-    return parsed;
+  static String _validateFcmApiBaseUrl(String rawValue) {
+    final uri = Uri.tryParse(rawValue);
+    final normalizedPath = uri?.path.replaceFirst(RegExp(r'/+$'), '') ?? '';
+    if (uri == null ||
+        uri.scheme.toLowerCase() != 'https' ||
+        uri.host.toLowerCase() != 'fcm.googleapis.com' ||
+        uri.hasPort ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        normalizedPath.isNotEmpty) {
+      throw const FormatException(
+        'FCM_API_BASE_URL harus berupa base URL HTTPS resmi Google '
+        '($officialFcmApiBaseUrl).',
+      );
+    }
+    return officialFcmApiBaseUrl;
   }
 }

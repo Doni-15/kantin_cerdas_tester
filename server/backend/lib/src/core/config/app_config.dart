@@ -119,6 +119,12 @@ class AppConfig {
       auth: auth,
       storage: storage,
     );
+    _validateProductionSafety(
+      environment: environment,
+      debug: debug,
+      auth: auth,
+      logging: logging,
+    );
 
     return AppConfig._(
       appName: appName,
@@ -154,6 +160,35 @@ class AppConfig {
     if (storage.publicBaseUrl.origin != supabase.url.origin) {
       throw FormatException(
         'STORAGE_PUBLIC_BASE_URL harus mengarah ke project Supabase yang sama.',
+      );
+    }
+  }
+
+  static void _validateProductionSafety({
+    required AppEnvironment environment,
+    required bool debug,
+    required AuthConfig auth,
+    required LoggingConfig logging,
+  }) {
+    if (environment != AppEnvironment.production) {
+      return;
+    }
+
+    if (debug) {
+      throw const FormatException(
+        'APP_DEBUG wajib bernilai false pada environment production.',
+      );
+    }
+
+    if (logging.includeStackTrace) {
+      throw const FormatException(
+        'LOG_INCLUDE_STACK_TRACE wajib bernilai false pada environment production.',
+      );
+    }
+
+    if (!auth.requireEmailVerified) {
+      throw const FormatException(
+        'AUTH_REQUIRE_EMAIL_VERIFIED wajib bernilai true pada environment production.',
       );
     }
   }

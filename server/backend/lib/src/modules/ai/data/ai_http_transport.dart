@@ -32,9 +32,14 @@ class IoAiHttpTransport implements AiHttpTransport {
     required Map<String, Object?> body,
     required Duration timeout,
   }) async {
-    final response = await _client
-        .post(uri, headers: headers, body: jsonEncode(body))
-        .timeout(timeout);
+    final request = http.Request('POST', uri)
+      ..followRedirects = false
+      ..headers.addAll(headers)
+      ..body = jsonEncode(body);
+    final response = await () async {
+      final streamed = await _client.send(request);
+      return http.Response.fromStream(streamed);
+    }().timeout(timeout);
     return AiHttpResponse(statusCode: response.statusCode, body: response.body);
   }
 }

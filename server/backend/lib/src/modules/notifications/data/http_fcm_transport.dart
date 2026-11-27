@@ -88,16 +88,17 @@ class HttpFcmTransport implements FcmTransport {
     }
 
     try {
-      final response = await _httpClient
-          .post(
-            endpoint,
-            headers: {
-              'authorization': 'Bearer $bearer',
-              'content-type': 'application/json; charset=utf-8',
-            },
-            body: jsonEncode(payload.toFcmV1RequestBody()),
-          )
-          .timeout(_config.fcmRequestTimeout);
+      final request = http.Request('POST', endpoint)
+        ..followRedirects = false
+        ..headers.addAll({
+          'authorization': 'Bearer $bearer',
+          'content-type': 'application/json; charset=utf-8',
+        })
+        ..body = jsonEncode(payload.toFcmV1RequestBody());
+      final response = await () async {
+        final streamed = await _httpClient.send(request);
+        return http.Response.fromStream(streamed);
+      }().timeout(_config.fcmRequestTimeout);
 
       return _classifyResponse(response);
     } on TimeoutException {

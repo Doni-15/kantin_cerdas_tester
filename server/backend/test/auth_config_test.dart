@@ -21,7 +21,7 @@ void main() {
       expect(config.allowedAlgorithms, ['ES256']);
       expect(config.jwksCacheTtl, const Duration(seconds: 3600));
       expect(config.clockSkew, const Duration(seconds: 30));
-      expect(config.requireEmailVerified, isFalse);
+      expect(config.requireEmailVerified, isTrue);
     });
 
     test('reads custom authentication settings', () {
@@ -31,14 +31,14 @@ void main() {
           'AUTH_JWT_ALLOWED_ALGORITHMS': 'ES256,RS256',
           'AUTH_JWKS_CACHE_TTL_SECONDS': '1800',
           'AUTH_CLOCK_SKEW_SECONDS': '60',
-          'AUTH_REQUIRE_EMAIL_VERIFIED': 'true',
+          'AUTH_REQUIRE_EMAIL_VERIFIED': 'false',
         }),
       );
 
       expect(config.allowedAlgorithms, ['ES256', 'RS256']);
       expect(config.jwksCacheTtl, const Duration(seconds: 1800));
       expect(config.clockSkew, const Duration(seconds: 60));
-      expect(config.requireEmailVerified, isTrue);
+      expect(config.requireEmailVerified, isFalse);
     });
 
     test('web sessions bind to a configured HTTPS origin', () {
@@ -133,6 +133,30 @@ void main() {
       expect(
         () => AuthConfig.fromEnv(
           EnvConfig.fromMap({...validValues, 'AUTH_JWT_AUDIENCE': ''}),
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects empty allowed algorithms list value', () {
+      expect(
+        () => AuthConfig.fromEnv(
+          EnvConfig.fromMap({
+            ...validValues,
+            'AUTH_JWT_ALLOWED_ALGORITHMS': '',
+          }),
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects HS256 algorithm on Supabase Cloud HTTPS configuration', () {
+      expect(
+        () => AuthConfig.fromEnv(
+          EnvConfig.fromMap({
+            ...validValues,
+            'AUTH_JWT_ALLOWED_ALGORITHMS': 'HS256',
+          }),
         ),
         throwsFormatException,
       );
