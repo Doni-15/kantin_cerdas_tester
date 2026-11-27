@@ -1,22 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:kantin_cerdas/app/bootstrap_page.dart';
+import 'package:kantin_cerdas/app/kantin_cerdas_root.dart';
+import 'package:kantin_cerdas/core/router/kc_app_router.dart';
+import 'package:kantin_cerdas/core/router/kc_theme_controller.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-class KantinCerdasApp extends StatelessWidget {
-  const KantinCerdasApp({super.key});
+final kcAppRouterProvider = Provider(
+  (ref) => createKcAppRouter(ref, KantinCerdasRoot.roleHome),
+);
+
+class KantinCerdasApp extends ConsumerWidget {
+  const KantinCerdasApp({
+    super.key,
+    this.autoRestoreSession = true,
+    this.initialDeepLink,
+  });
+
   static const String appTitle = 'Kantin Cerdas';
   static const Locale indonesiaLocale = Locale('id', 'ID');
 
+  final bool autoRestoreSession;
+  final Uri? initialDeepLink;
+
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(kcThemeModeProvider);
+
+    return MaterialApp.router(
+      routerConfig: ref.watch(kcAppRouterProvider),
       title: appTitle,
       debugShowCheckedModeBanner: false,
       theme: KcTheme.light,
       darkTheme: KcTheme.dark,
-      themeMode: ThemeMode.system,
+      themeMode: themeMode,
       locale: indonesiaLocale,
       supportedLocales: const [indonesiaLocale],
       localizationsDelegates: const [
@@ -24,7 +42,11 @@ class KantinCerdasApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: const BootstrapPage(),
+      builder: (_, child) => KantinCerdasRoot(
+        autoRestoreSession: autoRestoreSession,
+        initialDeepLink: initialDeepLink,
+        child: child!,
+      ),
     );
   }
 }

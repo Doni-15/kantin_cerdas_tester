@@ -2,39 +2,47 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:kantin_cerdas/app/bootstrap_page.dart';
 import 'package:kantin_cerdas/app/kantin_cerdas_app.dart';
+import 'package:kantin_cerdas/app/kantin_cerdas_root.dart';
+import 'package:kantin_cerdas/features/auth/presentation/pages/login_page.dart';
 import 'package:kantin_cerdas/main.dart' as app;
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
 void main() {
-  testWidgets('Entry point main() merender ProviderScope, KantinCerdasApp, dan '
-      'BootstrapPage tanpa backend maupun Counter Demo', (
-    WidgetTester tester,
-  ) async {
-    app.main();
-    await tester.pumpAndSettle();
+  testWidgets(
+    'Entry point main() merender ProviderScope, KantinCerdasApp, KantinCerdasRoot, '
+    'dan LoginPage tanpa backend maupun Counter Demo',
+    (WidgetTester tester) async {
+      app.main();
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pumpAndSettle();
 
-    expect(tester.takeException(), isNull);
-    expect(find.byType(ProviderScope), findsOneWidget);
-    expect(find.byType(KantinCerdasApp), findsOneWidget);
-    expect(find.byType(BootstrapPage), findsOneWidget);
-    expect(find.text('Kantin Cerdas'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(ProviderScope), findsOneWidget);
+      expect(find.byType(KantinCerdasApp), findsOneWidget);
+      expect(find.byType(KantinCerdasRoot), findsOneWidget);
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(find.text('Selamat datang kembali'), findsOneWidget);
 
-    final pageElement = tester.element(find.byType(BootstrapPage));
-    expect(ProviderScope.containerOf(pageElement), isNotNull);
+      final rootElement = tester.element(find.byType(KantinCerdasRoot));
+      expect(ProviderScope.containerOf(rootElement), isNotNull);
 
-    expect(find.text('Flutter Demo'), findsNothing);
-    expect(find.text('Flutter Demo Home Page'), findsNothing);
-    expect(find.text('0'), findsNothing);
-    expect(find.byIcon(Icons.add), findsNothing);
-  });
+      expect(find.text('Flutter Demo'), findsNothing);
+      expect(find.text('Flutter Demo Home Page'), findsNothing);
+      expect(find.byIcon(Icons.add), findsNothing);
+    },
+  );
 
   testWidgets(
     'MaterialApp menggunakan judul Kantin Cerdas, KcTheme light/dark, '
     'ThemeMode.system, dan menonaktifkan debug banner',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const ProviderScope(child: KantinCerdasApp()));
+      await tester.pumpWidget(
+        const ProviderScope(child: KantinCerdasApp(autoRestoreSession: false)),
+      );
 
       final materialApp = tester.widget<MaterialApp>(find.byType(MaterialApp));
       expect(materialApp.title, 'Kantin Cerdas');
@@ -48,12 +56,13 @@ void main() {
   );
 
   testWidgets(
-    'Locale aktual aplikasi adalah Bahasa Indonesia (id-ID) dengan delegasi '
-    'Material aktif',
+    'Locale aktual aplikasi adalah Bahasa Indonesia (id-ID) dengan delegasi Material aktif',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const ProviderScope(child: KantinCerdasApp()));
+      await tester.pumpWidget(
+        const ProviderScope(child: KantinCerdasApp(autoRestoreSession: false)),
+      );
 
-      final context = tester.element(find.byType(BootstrapPage));
+      final context = tester.element(find.byType(KantinCerdasRoot));
       expect(Localizations.localeOf(context), const Locale('id', 'ID'));
 
       final materialL10n = MaterialLocalizations.of(context);
@@ -68,9 +77,11 @@ void main() {
       tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
 
-      await tester.pumpWidget(const ProviderScope(child: KantinCerdasApp()));
+      await tester.pumpWidget(
+        const ProviderScope(child: KantinCerdasApp(autoRestoreSession: false)),
+      );
 
-      final context = tester.element(find.byType(BootstrapPage));
+      final context = tester.element(find.byType(KantinCerdasRoot));
       final theme = Theme.of(context);
       final statusColors = KcStatusColors.of(context);
 
@@ -89,9 +100,11 @@ void main() {
       tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
 
-      await tester.pumpWidget(const ProviderScope(child: KantinCerdasApp()));
+      await tester.pumpWidget(
+        const ProviderScope(child: KantinCerdasApp(autoRestoreSession: false)),
+      );
 
-      final context = tester.element(find.byType(BootstrapPage));
+      final context = tester.element(find.byType(KantinCerdasRoot));
       final theme = Theme.of(context);
       final statusColors = KcStatusColors.of(context);
 

@@ -1,0 +1,116 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
+import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
+import 'package:kantin_cerdas/features/auth/presentation/pages/forgot_password_page.dart';
+import 'package:kantin_cerdas/features/auth/presentation/pages/login_page.dart';
+import 'package:kantin_cerdas/features/auth/presentation/pages/register_step1_page.dart';
+import 'package:kantin_cerdas/features/auth/presentation/pages/register_step2_page.dart';
+import 'package:kantin_cerdas/features/auth/presentation/pages/reset_password_page.dart';
+import 'package:kantin_cerdas/features/auth/presentation/pages/verify_email_page.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
+
+/// Penghubung tipis antara [authControllerProvider] dengan keenam layar UI Auth
+/// tanpa mengubah layout layar maupun menaruh logic bisnis di layer presentation.
+class AuthFlowPage extends ConsumerWidget {
+  const AuthFlowPage({super.key, this.authenticatedBuilder});
+
+  final Widget Function(BuildContext context, AuthAccountDto account)?
+  authenticatedBuilder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(authControllerProvider);
+    final controller = ref.read(authControllerProvider.notifier);
+
+    if (state.isInitializing) {
+      return const Scaffold(
+        body: KcLoadingState(message: 'Memeriksa sesi akun...'),
+      );
+    }
+
+    return switch (state.screen) {
+      AuthScreen.login => LoginPage(
+        isLoading: state.isSubmitting,
+        isGoogleLoading: state.isGoogleSubmitting,
+        errorMessage: state.errorMessage,
+        onSubmit: (email, password) =>
+            controller.login(email: email, password: password),
+        onGooglePressed: controller.startGoogleLogin,
+        onForgotPasswordPressed: controller.goToForgotPassword,
+        onRegisterPressed: controller.goToRegisterStep1,
+      ),
+      AuthScreen.registerStep1 => RegisterStep1Page(
+        initialFullName: state.registrationFullName,
+        initialEmail: state.registrationEmail,
+        isLoading: state.isSubmitting,
+        isGoogleLoading: state.isGoogleSubmitting,
+        errorMessage: state.errorMessage,
+        onBackPressed: controller.goToLogin,
+        onContinue: (fullName, email, password) => controller.registerWithEmail(
+          fullName: fullName,
+          email: email,
+          password: password,
+        ),
+        onGooglePressed: controller.startGoogleLogin,
+        onLoginPressed: controller.goToLogin,
+      ),
+      AuthScreen.registerStep2 => RegisterStep2Page(
+        photoProvider: ref.watch(authPhotoPreviewProvider),
+        isGooglePhoto: state.usingGoogleDefaultPhoto,
+        isLoading: state.isUploadingPhoto,
+        isPickingPhoto: state.isPickingPhoto,
+        errorMessage: state.errorMessage,
+        onBackPressed: controller.goBackFromRegisterStep2,
+        onPickPhotoPressed: controller.pickProfilePhoto,
+        onCompletePressed: controller.completeProfileSetup,
+      ),
+      AuthScreen.verifyEmail => VerifyEmailPage(
+        email: state.pendingVerificationEmail ?? state.registrationEmail ?? '',
+        isChecking: state.isCheckingVerification,
+        isResending: state.isResendingVerification,
+        statusMessage: state.statusMessage,
+        errorMessage: state.errorMessage,
+        onBackPressed: controller.goToLogin,
+        onCheckVerifiedPressed: controller.checkEmailVerificationStatus,
+        onResendPressed:
+            (state.pendingVerificationEmail ?? state.registrationEmail) == null
+            ? null
+            : controller.resendVerificationEmail,
+        onBackToLoginPressed: controller.goToLogin,
+      ),
+      AuthScreen.forgotPassword => ForgotPasswordPage(
+        isLoading: state.isSubmitting,
+        isSubmitted: state.forgotPasswordSubmitted,
+        errorMessage: state.errorMessage,
+        onBackPressed: controller.goToLogin,
+        onSubmit: controller.requestPasswordReset,
+        onBackToLoginPressed: controller.goToLogin,
+      ),
+      AuthScreen.resetPassword => ResetPasswordPage(
+        viewState: state.resetPasswordViewState,
+        isLoading: state.isSubmitting,
+        errorMessage: state.errorMessage,
+        onBackPressed: controller.goToLogin,
+        onSubmit: controller.confirmPasswordReset,
+        onRetryCheck: controller.retryPasswordResetLink,
+        onRequestNewLinkPressed: controller.goToForgotPassword,
+        onBackToLoginPressed: controller.goToLogin,
+      ),
+      AuthScreen.authenticated =>
+        state.account != null && authenticatedBuilder != null
+            ? authenticatedBuilder!(context, state.account!)
+            : Scaffold(
+                body: KcEmptyState(
+                  icon: Icons.verified_user_outlined,
+                  title: 'Sesi aktif (${state.account?.role.name ?? '-'})',
+                  description: state.account?.email,
+                  actionLabel: 'Keluar',
+                  onAction: controller.logout,
+                ),
+              ),
+    };
+  }
+}
