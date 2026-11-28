@@ -61,6 +61,7 @@ class HttpNotificationsRepository implements NotificationsRepository {
       _requireMap(
         await _client.postJson(
           '/notifications/devices',
+          timeoutOverride: const Duration(seconds: 4),
           bearerToken: bearerToken,
           body: <String, Object?>{
             'device_id': deviceId.trim(),
@@ -71,6 +72,8 @@ class HttpNotificationsRepository implements NotificationsRepository {
       ),
     );
   }
+
+  static const Duration _revokeTimeout = Duration(seconds: 3);
 
   @override
   Future<PushDeviceRevocationDto> revokeDevice({
@@ -84,6 +87,7 @@ class HttpNotificationsRepository implements NotificationsRepository {
         await _client.deleteJson(
           '/notifications/devices/$encodedId',
           bearerToken: bearerToken,
+          timeoutOverride: _revokeTimeout,
         ),
       ),
     );

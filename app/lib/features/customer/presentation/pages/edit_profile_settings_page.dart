@@ -1,3 +1,5 @@
+import 'package:kantin_cerdas/shared/widgets/kc_logout_guard.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_password_reset_action.dart';
 import 'package:flutter/material.dart';
 
 import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
@@ -22,6 +24,7 @@ class EditProfileSettingsPage extends StatefulWidget {
     this.photoProvider,
     this.isGooglePhoto = false,
     this.isSaving = false,
+    this.isLoggingOut = false,
     this.hasPendingPhoto = false,
     this.errorMessage,
     this.onChangePhotoPressed,
@@ -36,6 +39,7 @@ class EditProfileSettingsPage extends StatefulWidget {
   final ImageProvider<Object>? photoProvider;
   final bool isGooglePhoto;
   final bool isSaving;
+  final bool isLoggingOut;
   final bool hasPendingPhoto;
   final String? errorMessage;
   final VoidCallback? onChangePhotoPressed;
@@ -103,37 +107,40 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
     final textTheme = theme.textTheme;
     final isEdit = _section == ProfileSettingsSection.editProfile;
 
-    return Scaffold(
-      backgroundColor: colors.surface,
-      appBar: AppBar(title: Text(isEdit ? 'Edit Profil' : 'Pengaturan')),
-      body: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SegmentedButton<ProfileSettingsSection>(
-                segments: const [
-                  ButtonSegment(
-                    value: ProfileSettingsSection.editProfile,
-                    label: Text('Edit Profil'),
-                  ),
-                  ButtonSegment(
-                    value: ProfileSettingsSection.settings,
-                    label: Text('Pengaturan'),
-                  ),
-                ],
-                selected: {_section},
-                onSelectionChanged: (values) =>
-                    setState(() => _section = values.first),
-              ),
-              const SizedBox(height: KcSpacing.lg),
-              if (isEdit)
-                _buildEditProfile(colors: colors, textTheme: textTheme)
-              else
-                _buildSettings(colors: colors, textTheme: textTheme),
-            ],
+    return KcLogoutGuard(
+      isLoggingOut: widget.isLoggingOut,
+      child: Scaffold(
+        backgroundColor: colors.surface,
+        appBar: AppBar(title: Text(isEdit ? 'Edit Profil' : 'Pengaturan')),
+        body: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SegmentedButton<ProfileSettingsSection>(
+                  segments: const [
+                    ButtonSegment(
+                      value: ProfileSettingsSection.editProfile,
+                      label: Text('Edit Profil'),
+                    ),
+                    ButtonSegment(
+                      value: ProfileSettingsSection.settings,
+                      label: Text('Pengaturan'),
+                    ),
+                  ],
+                  selected: {_section},
+                  onSelectionChanged: (values) =>
+                      setState(() => _section = values.first),
+                ),
+                const SizedBox(height: KcSpacing.lg),
+                if (isEdit)
+                  _buildEditProfile(colors: colors, textTheme: textTheme)
+                else
+                  _buildSettings(colors: colors, textTheme: textTheme),
+              ],
+            ),
           ),
         ),
       ),
@@ -215,7 +222,9 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
             label: 'Simpan Perubahan',
             loadingLabel: 'Menyimpan...',
             isLoading: widget.isSaving,
-            onPressed: (_hasNameChanged || widget.hasPendingPhoto) ? _handleSave : null,
+            onPressed: (_hasNameChanged || widget.hasPendingPhoto)
+                ? _handleSave
+                : null,
           ),
         ],
       ),
@@ -283,9 +292,9 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
                     constraints: const BoxConstraints(
                       minHeight: KcSizes.minimumTouchTarget,
                     ),
-                    child: OutlinedButton(
-                      onPressed: widget.onRequestPasswordReset,
-                      child: const Text('Atur Ulang Password'),
+                    child: KcPasswordResetAction(
+                      isLoggingOut: widget.isLoggingOut,
+                      onConfirmed: widget.onRequestPasswordReset,
                     ),
                   ),
                 ] else

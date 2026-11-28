@@ -537,8 +537,7 @@ class OrderStatusEventDto {
       toStatus: KcOrderStatus.fromWireValue(_reqStr(json, 'to_status')),
       actorRole: _optStr(json, 'actor_role') ?? '',
       reason: _optStr(json, 'reason'),
-      createdAt:
-          DateTime.parse(_reqStr(json, 'created_at')).toUtc(),
+      createdAt: DateTime.parse(_reqStr(json, 'created_at')).toUtc(),
     );
   }
 
@@ -593,8 +592,7 @@ class CustomerOrderSummaryDto {
       itemSummary: _optStr(json, 'item_summary') ?? '',
       totalAmount: _optInt(json, 'total_amount') ?? 0,
       prepEstimateMinutes: _optInt(json, 'prep_estimate_minutes'),
-      createdAt:
-          DateTime.parse(_reqStr(json, 'created_at')).toUtc(),
+      createdAt: DateTime.parse(_reqStr(json, 'created_at')).toUtc(),
       updatedAt: _optDate(json, 'updated_at'),
       acceptedAt: _optDate(json, 'accepted_at'),
       readyAt: _optDate(json, 'ready_at'),
@@ -698,8 +696,7 @@ class OwnerApplicationDto {
       reason: _optStr(json, 'reason') ?? '',
       status: OwnerApplicationStatus.fromWireValue(_reqStr(json, 'status')),
       rejectionReason: _optStr(json, 'rejection_reason'),
-      createdAt:
-          DateTime.parse(_reqStr(json, 'created_at')).toUtc(),
+      createdAt: DateTime.parse(_reqStr(json, 'created_at')).toUtc(),
       decidedAt: _optDate(json, 'decided_at'),
     );
   }
@@ -723,7 +720,8 @@ class OwnerApplicationStateDto {
   factory OwnerApplicationStateDto.fromJson(Map<String, Object?> json) {
     final latestRaw = json['latest_application'];
     return OwnerApplicationStateDto(
-      activeOrderIndicator: _reqMap(json, 'active_order_indicator')['has_active_orders'] == true,
+      activeOrderIndicator:
+          _reqMap(json, 'active_order_indicator')['has_active_orders'] == true,
       latestApplication: latestRaw is Map
           ? OwnerApplicationDto.fromJson(Map<String, Object?>.from(latestRaw))
           : null,

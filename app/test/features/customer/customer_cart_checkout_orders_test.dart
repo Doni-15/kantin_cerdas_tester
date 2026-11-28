@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
@@ -225,10 +227,31 @@ void main() {
   test(
     'CustomerCheckoutController menjaga attempt_id idempotent saat timeout dan memulihkan order tanpa duplikasi',
     () async {
+      FlutterSecureStorage.setMockInitialValues({});
       var createAttemptCalls = 0;
+      var submitCalls = 0;
       String? checkedAttemptId;
 
       final transport = _ScriptedTransport((method, uri, body) async {
+        if (uri.path == '/v1/auth/login') {
+          return _ok({
+            'access_token': 'token-1',
+            'refresh_token': 'refresh-1',
+            'expires_at': DateTime.now()
+                .toUtc()
+                .add(const Duration(hours: 1))
+                .toIso8601String(),
+            'account': {
+              'id': 'customer-1',
+              'email': 'budi@kampus.ac.id',
+              'role': 'customer',
+              'display_name': 'Budi',
+              'profile_complete': true,
+              'has_photo': false,
+              'can_manage_credentials': true,
+            },
+          });
+        }
         if (method == 'POST' && uri.path == '/v1/customer/checkout/attempts') {
           createAttemptCalls++;
           return _ok({
@@ -238,6 +261,7 @@ void main() {
           }, statusCode: 201);
         }
         if (method == 'POST' && uri.path == '/v1/customer/orders') {
+          submitCalls++;
           throw KcApiException.timeout();
         }
         if (method == 'GET' &&
@@ -272,6 +296,10 @@ void main() {
       );
       addTearDown(container.dispose);
 
+      await container
+          .read(authControllerProvider.notifier)
+          .login(email: 'budi@kampus.ac.id', password: 'Password123!');
+      expect(container.read(authControllerProvider).isAuthenticated, isTrue);
       const cart = CustomerCartDto(
         stall: CatalogStallDto(
           id: 's-1',
@@ -302,10 +330,7 @@ void main() {
       );
 
       final ctrl = container.read(customerCheckoutControllerProvider.notifier);
-      final first = await ctrl.submitCheckout(
-        cart: cart,
-        bearerToken: 'token-1',
-      );
+      final first = await ctrl.submitCheckout(cart: cart);
       expect(first, isNull);
 
       final uncertain = container.read(customerCheckoutControllerProvider);
@@ -317,9 +342,8 @@ void main() {
       expect(createAttemptCalls, 1);
 
       // Recovery memeriksa hasil menggunakan ID upaya yang sama
-      final recovered = await ctrl.checkUncertainAttempt(
-        bearerToken: 'token-1',
-      );
+      final recovered = await ctrl.checkUncertainAttempt();
+      expect(submitCalls, 1);
       expect(recovered?.summary.id, 'ord-99');
       expect(checkedAttemptId, '11111111-1111-1111-1111-111111111111');
       expect(createAttemptCalls, 1);

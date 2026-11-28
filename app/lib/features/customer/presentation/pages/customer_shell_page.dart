@@ -1,3 +1,4 @@
+import 'package:kantin_cerdas/shared/widgets/kc_logout_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,6 +21,7 @@ class CustomerShellPage extends ConsumerStatefulWidget {
     required this.account,
     required this.tabIndex,
     required this.onLogout,
+    this.isLoggingOut = false,
     required this.onOpenAssistant,
     required this.onOpenCart,
     required this.onOpenStall,
@@ -34,6 +36,7 @@ class CustomerShellPage extends ConsumerStatefulWidget {
   final AuthAccountDto account;
   final int tabIndex;
   final VoidCallback onLogout;
+  final bool isLoggingOut;
   final VoidCallback onOpenAssistant;
   final VoidCallback onOpenCart;
   final ValueChanged<CatalogStallDto> onOpenStall;
@@ -61,15 +64,20 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
         controller.loadActive();
         controller.loadHistory();
       } else if (_currentTab == CustomerRootTab.profile) {
-        ref.read(customerOwnerApplicationControllerProvider.notifier).loadState();
+        ref
+            .read(customerOwnerApplicationControllerProvider.notifier)
+            .loadState();
       }
     });
   }
 
-  void _selectTab(CustomerRootTab tab) => StatefulNavigationShell.of(context).goBranch(tab.index);
+  void _selectTab(CustomerRootTab tab) =>
+      StatefulNavigationShell.of(context).goBranch(tab.index);
 
   void _openSearchWithQuery(String query) {
-    if (query.trim().isNotEmpty) ref.read(customerSearchControllerProvider.notifier).search(query);
+    if (query.trim().isNotEmpty) {
+      ref.read(customerSearchControllerProvider.notifier).search(query);
+    }
     _selectTab(CustomerRootTab.search);
   }
 
@@ -124,22 +132,30 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
         account: widget.account,
         applicationState: appState.data,
         applicationError: appState.errorMessage,
-        onRetryApplication: () => ref.read(customerOwnerApplicationControllerProvider.notifier).loadState(),
+        onRetryApplication: () => ref
+            .read(customerOwnerApplicationControllerProvider.notifier)
+            .loadState(),
         photoProvider: ref.watch(savedProfilePhotoProvider).asData?.value,
-        isLoadingApplication: appState.isLoading || (appState.data == null && appState.errorMessage == null),
+        isLoadingApplication:
+            appState.isLoading ||
+            (appState.data == null && appState.errorMessage == null),
         onOpenEditProfile: widget.onOpenEditProfile,
         onOpenSettings: widget.onOpenSettings,
         onOpenOwnerApplication: widget.onOpenOwnerApplication,
         onEnterOwnerArea: widget.onEnterOwnerArea,
+        isLoggingOut: widget.isLoggingOut,
         onLogout: widget.onLogout,
       ),
     };
 
-    return CustomerRootScaffold(
-      currentTab: _currentTab,
-      onSelectTab: _selectTab,
-      onOpenAssistant: widget.onOpenAssistant,
-      body: body,
+    return KcLogoutGuard(
+      isLoggingOut: widget.isLoggingOut,
+      child: CustomerRootScaffold(
+        currentTab: _currentTab,
+        onSelectTab: _selectTab,
+        onOpenAssistant: widget.onOpenAssistant,
+        body: body,
+      ),
     );
   }
 }

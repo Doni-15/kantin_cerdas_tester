@@ -37,6 +37,7 @@ class AuthState {
     this.account,
     this.profilePhotoBytes,
     this.isInitializing = false,
+    this.isLoggingOut = false,
     this.isSubmitting = false,
     this.isGoogleSubmitting = false,
     this.isCheckingVerification = false,
@@ -63,6 +64,7 @@ class AuthState {
   final AuthAccountDto? account;
   final Uint8List? profilePhotoBytes;
   final bool isInitializing;
+  final bool isLoggingOut;
   final bool isSubmitting;
   final bool isGoogleSubmitting;
   final bool isCheckingVerification;
@@ -95,6 +97,7 @@ class AuthState {
     Object? account = _sentinel,
     Object? profilePhotoBytes = _sentinel,
     bool? isInitializing,
+    bool? isLoggingOut,
     bool? isSubmitting,
     bool? isGoogleSubmitting,
     bool? isCheckingVerification,
@@ -125,6 +128,7 @@ class AuthState {
           ? this.profilePhotoBytes
           : profilePhotoBytes as Uint8List?,
       isInitializing: isInitializing ?? this.isInitializing,
+      isLoggingOut: isLoggingOut ?? this.isLoggingOut,
       isSubmitting: isSubmitting ?? this.isSubmitting,
       isGoogleSubmitting: isGoogleSubmitting ?? this.isGoogleSubmitting,
       isCheckingVerification:

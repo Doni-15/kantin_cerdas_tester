@@ -37,7 +37,12 @@ GoRouter createKcAppRouter(
   Ref ref,
   Widget Function(BuildContext, KcWorkspaceArea, int) roleHome,
 ) {
-  const customerPaths = ['/customer', '/customer/search', '/customer/orders', '/customer/profile'];
+  const customerPaths = [
+    '/customer',
+    '/customer/search',
+    '/customer/orders',
+    '/customer/profile',
+  ];
   final keys = ref.watch(roleNavigatorKeysProvider);
   String location() => _authLocation(
     ref.read(authControllerProvider),
@@ -48,7 +53,9 @@ GoRouter createKcAppRouter(
     overridePlatformDefaultLocation: true,
     redirect: (context, state) {
       final target = location();
-      if (target == '/customer' && customerPaths.contains(state.uri.path)) return null;
+      if (target == '/customer' && customerPaths.contains(state.uri.path)) {
+        return null;
+      }
       return state.uri.toString() == target ? null : target;
     },
     routes: [
@@ -70,13 +77,21 @@ GoRouter createKcAppRouter(
         navigatorKey: keys[KcWorkspaceArea.customer],
         builder: (_, _, child) => child,
         routes: [
-          StatefulShellRoute.indexedStack(builder: (_, _, shell) => shell, branches: [
-            for (var i = 0; i < customerPaths.length; i++)
-              StatefulShellBranch(routes: [
-                GoRoute(path: customerPaths[i], builder: (context, _) =>
-                  roleHome(context, KcWorkspaceArea.customer, i)),
-              ]),
-          ]),
+          StatefulShellRoute.indexedStack(
+            builder: (_, _, shell) => shell,
+            branches: [
+              for (var i = 0; i < customerPaths.length; i++)
+                StatefulShellBranch(
+                  routes: [
+                    GoRoute(
+                      path: customerPaths[i],
+                      builder: (context, _) =>
+                          roleHome(context, KcWorkspaceArea.customer, i),
+                    ),
+                  ],
+                ),
+            ],
+          ),
         ],
       ),
       for (final area in [KcWorkspaceArea.owner, KcWorkspaceArea.admin])

@@ -1,13 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
+import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
 import 'package:kantin_cerdas/features/customer/application/customer_state.dart';
-import 'package:kantin_cerdas/features/customer/data/repositories/customer_repository.dart';
 import 'package:kantin_cerdas/features/customer/data/repositories/checkout_attempt_store.dart';
+import 'package:kantin_cerdas/features/customer/data/repositories/customer_repository.dart';
 
 String? _readBearer(Ref ref) =>
     ref.read(authControllerProvider).session?.accessToken;
+
+bool _isEpochActive(Ref ref, int capturedEpoch) =>
+    ref.mounted && ref.read(kcSessionEpochProvider).isValid(capturedEpoch);
 
 class CustomerHomeController extends Notifier<CustomerHomeState> {
   @override
@@ -19,11 +23,15 @@ class CustomerHomeController extends Notifier<CustomerHomeState> {
   }
 
   Future<void> loadStalls({String? bearerToken}) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
+    final capturedEpoch = epoch.current;
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final page = await _repo.listStalls(bearerToken: token, limit: 40);
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         stalls: page.items,
         isLoading: false,
@@ -31,11 +39,13 @@ class CustomerHomeController extends Notifier<CustomerHomeState> {
         errorMessage: null,
       );
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         isLoading: false,
         errorMessage: error.safeUserMessage,
       );
     } catch (_) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         isLoading: false,
         errorMessage: 'Gagal memuat daftar kantin. Coba lagi.',
@@ -51,18 +61,24 @@ class CustomerCartController extends Notifier<CustomerCartState> {
   CustomerRepository get _repo => ref.read(customerRepositoryProvider);
 
   Future<void> loadCart({String? bearerToken}) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
+    final capturedEpoch = epoch.current;
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final cart = await _repo.getCart(bearerToken: token);
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(cart: cart, isLoading: false, errorMessage: null);
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         isLoading: false,
         errorMessage: error.safeUserMessage,
       );
     } catch (_) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         isLoading: false,
         errorMessage: 'Gagal memuat keranjang. Coba lagi.',
@@ -77,6 +93,13 @@ class CustomerCartController extends Notifier<CustomerCartState> {
     bool replaceStall = false,
     String? bearerToken,
   }) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) {
+      return const CartAddOutcome(
+        status: CartAddStatus.failed,
+        errorMessage: 'Sesi kamu telah berakhir. Silakan masuk kembali.',
+      );
+    }
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) {
       return const CartAddOutcome(
@@ -84,6 +107,7 @@ class CustomerCartController extends Notifier<CustomerCartState> {
         errorMessage: 'Sesi kamu telah berakhir. Silakan masuk kembali.',
       );
     }
+    final capturedEpoch = epoch.current;
     state = state.copyWith(isMutating: true, errorMessage: null);
     try {
       final updated = await _repo.addCartItem(
@@ -93,6 +117,9 @@ class CustomerCartController extends Notifier<CustomerCartState> {
         itemNote: itemNote,
         replaceStall: replaceStall,
       );
+      if (!_isEpochActive(ref, capturedEpoch)) {
+        return const CartAddOutcome(status: CartAddStatus.failed);
+      }
       state = state.copyWith(
         cart: updated,
         isMutating: false,
@@ -100,6 +127,9 @@ class CustomerCartController extends Notifier<CustomerCartState> {
       );
       return const CartAddOutcome(status: CartAddStatus.added);
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) {
+        return const CartAddOutcome(status: CartAddStatus.failed);
+      }
       state = state.copyWith(isMutating: false);
       if (error.code == 'CART_DIFFERENT_STALL') {
         return CartAddOutcome(
@@ -113,6 +143,9 @@ class CustomerCartController extends Notifier<CustomerCartState> {
         errorMessage: error.safeUserMessage,
       );
     } catch (_) {
+      if (!_isEpochActive(ref, capturedEpoch)) {
+        return const CartAddOutcome(status: CartAddStatus.failed);
+      }
       const msg = 'Gagal menambahkan menu ke keranjang.';
       state = state.copyWith(isMutating: false, errorMessage: msg);
       return const CartAddOutcome(
@@ -129,8 +162,11 @@ class CustomerCartController extends Notifier<CustomerCartState> {
     bool includeItemNote = false,
     String? bearerToken,
   }) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
+    final capturedEpoch = epoch.current;
     state = state.copyWith(isMutating: true, errorMessage: null);
     try {
       final updated = quantity <= 0
@@ -142,12 +178,14 @@ class CustomerCartController extends Notifier<CustomerCartState> {
               itemNote: itemNote,
               includeItemNote: includeItemNote,
             );
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         cart: updated,
         isMutating: false,
         errorMessage: null,
       );
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         isMutating: false,
         errorMessage: error.safeUserMessage,
@@ -156,20 +194,25 @@ class CustomerCartController extends Notifier<CustomerCartState> {
   }
 
   Future<void> setGeneralNote(String? note, {String? bearerToken}) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
+    final capturedEpoch = epoch.current;
     state = state.copyWith(isMutating: true, errorMessage: null);
     try {
       final updated = await _repo.setCartNote(
         bearerToken: token,
         generalNote: note,
       );
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         cart: updated,
         isMutating: false,
         errorMessage: null,
       );
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         isMutating: false,
         errorMessage: error.safeUserMessage,
@@ -178,20 +221,25 @@ class CustomerCartController extends Notifier<CustomerCartState> {
   }
 
   Future<void> acknowledgePrices({String? bearerToken}) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
+    final capturedEpoch = epoch.current;
     state = state.copyWith(isMutating: true, errorMessage: null);
     try {
       final updated = await _repo.acknowledgeCartPrices(
         bearerToken: token,
         expectedVersion: state.cart.draftVersion,
       );
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         cart: updated,
         isMutating: false,
         errorMessage: null,
       );
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         isMutating: false,
         errorMessage: error.safeUserMessage,
@@ -208,7 +256,7 @@ class CustomerCartController extends Notifier<CustomerCartState> {
 /// `draft_version` keranjang agar double-tap, timeout, atau retry jaringan
 /// tidak pernah membuat pesanan ganda.
 class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
-  bool _inFlight = false;
+  int? _inFlightEpoch;
 
   @override
   CustomerCheckoutState build() => const CustomerCheckoutState();
@@ -220,17 +268,29 @@ class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
   }
 
   Future<void> restorePending() async {
-    if (_inFlight) return;
-    _inFlight = true;
-    state = state.copyWith(isRecovering: true, errorMessage: null, requiresPriceConfirmation: false);
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (_inFlightEpoch == epoch.current || epoch.isTerminating) return;
+    final capturedEpoch = epoch.current;
+    _inFlightEpoch = capturedEpoch;
+    state = state.copyWith(
+      isRecovering: true,
+      errorMessage: null,
+      requiresPriceConfirmation: false,
+    );
     try {
       final saved = await ref.read(checkoutAttemptStoreProvider).read();
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(activeAttempt: saved, isUncertain: saved != null);
     } catch (_) {
-      state = state.copyWith(errorMessage: 'Upaya checkout tersimpan belum dapat dibaca. Coba lagi.');
+      if (!_isEpochActive(ref, capturedEpoch)) return;
+      state = state.copyWith(
+        errorMessage: 'Upaya checkout tersimpan belum dapat dibaca. Coba lagi.',
+      );
     } finally {
-      _inFlight = false;
-      state = state.copyWith(isRecovering: false);
+      if (_inFlightEpoch == capturedEpoch) _inFlightEpoch = null;
+      if (_isEpochActive(ref, capturedEpoch)) {
+        state = state.copyWith(isRecovering: false);
+      }
     }
   }
 
@@ -238,13 +298,20 @@ class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
     required CustomerCartDto cart,
     String? bearerToken,
   }) async {
-    if (_inFlight || state.isUncertain || state.isOffline || !cart.canCheckout || cart.isEmpty) {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (_inFlightEpoch == epoch.current ||
+        epoch.isTerminating ||
+        state.isUncertain ||
+        state.isOffline ||
+        !cart.canCheckout ||
+        cart.isEmpty) {
       return null;
     }
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return null;
 
-    _inFlight = true;
+    final capturedEpoch = epoch.current;
+    _inFlightEpoch = capturedEpoch;
     state = state.copyWith(
       isSubmitting: true,
       isUncertain: false,
@@ -257,9 +324,15 @@ class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
       CheckoutAttemptDto attempt;
       final store = ref.read(checkoutAttemptStoreProvider);
       final existing = await store.read();
-      if (existing != null && (state.activeAttempt?.attemptId != existing.attemptId ||
-          existing.cartVersion != cart.draftVersion)) {
-        state = state.copyWith(isSubmitting: false, activeAttempt: existing, isUncertain: true);
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
+      if (existing != null &&
+          (state.activeAttempt?.attemptId != existing.attemptId ||
+              existing.cartVersion != cart.draftVersion)) {
+        state = state.copyWith(
+          isSubmitting: false,
+          activeAttempt: existing,
+          isUncertain: true,
+        );
         return null;
       }
       if (existing != null && existing.cartVersion == cart.draftVersion) {
@@ -269,7 +342,9 @@ class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
           bearerToken: token,
           expectedVersion: cart.draftVersion,
         );
+        if (!_isEpochActive(ref, capturedEpoch)) return null;
         await store.write(attempt);
+        if (!_isEpochActive(ref, capturedEpoch)) return null;
         state = state.copyWith(activeAttempt: attempt);
       }
 
@@ -279,7 +354,9 @@ class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
         expectedVersion: cart.draftVersion,
       );
 
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       await store.clear();
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       state = state.copyWith(
         isSubmitting: false,
         isUncertain: false,
@@ -292,6 +369,7 @@ class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
           .applyCart(CustomerCartDto.empty());
       return result.order;
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       if (error.isNetworkError || error.isTimeout || error.statusCode >= 500) {
         // JANGAN hapus activeAttempt — status belum pasti, harus diperiksa dengan ID sama!
         state = state.copyWith(
@@ -305,10 +383,15 @@ class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
       }
       final isPriceOrVersion =
           error.code == 'PRICE_CHANGED' ||
-          error.code == 'CART_VERSION_CONFLICT' || error.code == 'IDEMPOTENCY_CONFLICT';
+          error.code == 'CART_VERSION_CONFLICT' ||
+          error.code == 'IDEMPOTENCY_CONFLICT';
       if (isPriceOrVersion) {
         await ref.read(checkoutAttemptStoreProvider).clear();
-        await ref.read(customerCartControllerProvider.notifier).loadCart(bearerToken: token);
+        if (!_isEpochActive(ref, capturedEpoch)) return null;
+        await ref
+            .read(customerCartControllerProvider.notifier)
+            .loadCart(bearerToken: token);
+        if (!_isEpochActive(ref, capturedEpoch)) return null;
       }
       state = state.copyWith(
         isSubmitting: false,
@@ -319,6 +402,7 @@ class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
       );
       return null;
     } catch (_) {
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       state = state.copyWith(
         isSubmitting: false,
         isUncertain: state.activeAttempt != null,
@@ -327,7 +411,7 @@ class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
       );
       return null;
     } finally {
-      _inFlight = false;
+      if (_inFlightEpoch == capturedEpoch) _inFlightEpoch = null;
     }
   }
 
@@ -336,20 +420,29 @@ class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
   Future<CustomerOrderDetailDto?> checkUncertainAttempt({
     String? bearerToken,
   }) async {
+    final epoch = ref.read(kcSessionEpochProvider);
     final attempt = state.activeAttempt;
-    if (_inFlight || state.isOffline || attempt == null) return null;
+    if (_inFlightEpoch == epoch.current ||
+        epoch.isTerminating ||
+        state.isOffline ||
+        attempt == null) {
+      return null;
+    }
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return null;
 
-    _inFlight = true;
+    final capturedEpoch = epoch.current;
+    _inFlightEpoch = capturedEpoch;
     state = state.copyWith(isRecovering: true, errorMessage: null);
     try {
       final lookup = await _repo.getOrderByAttempt(
         bearerToken: token,
         attemptId: attempt.attemptId,
       );
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       if (lookup.isCommitted && lookup.order != null) {
         await ref.read(checkoutAttemptStoreProvider).clear();
+        if (!_isEpochActive(ref, capturedEpoch)) return null;
         state = state.copyWith(
           isRecovering: false,
           isUncertain: false,
@@ -357,14 +450,22 @@ class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
           completedOrder: lookup.order,
           errorMessage: null,
         );
-        await ref.read(customerCartControllerProvider.notifier).loadCart(bearerToken: token);
+        await ref
+            .read(customerCartControllerProvider.notifier)
+            .loadCart(bearerToken: token);
+        if (!_isEpochActive(ref, capturedEpoch)) return null;
         return lookup.order;
       }
       if (lookup.status != 'pending') throw KcApiException.invalidResponse();
-      await ref.read(customerCartControllerProvider.notifier).loadCart(bearerToken: token);
+      await ref
+          .read(customerCartControllerProvider.notifier)
+          .loadCart(bearerToken: token);
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       final current = ref.read(customerCartControllerProvider);
-      if (current.errorMessage == null && current.cart.draftVersion != attempt.cartVersion) {
+      if (current.errorMessage == null &&
+          current.cart.draftVersion != attempt.cartVersion) {
         await ref.read(checkoutAttemptStoreProvider).clear();
+        if (!_isEpochActive(ref, capturedEpoch)) return null;
         state = state.copyWith(activeAttempt: null);
       }
       state = state.copyWith(
@@ -375,16 +476,21 @@ class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
       );
       return null;
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       state = state.copyWith(
         isRecovering: false,
         errorMessage: error.safeUserMessage,
       );
       return null;
     } catch (_) {
-      state = state.copyWith(isRecovering: false, errorMessage: 'Belum dapat memeriksa hasil pesanan. Coba lagi.');
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
+      state = state.copyWith(
+        isRecovering: false,
+        errorMessage: 'Belum dapat memeriksa hasil pesanan. Coba lagi.',
+      );
       return null;
     } finally {
-      _inFlight = false;
+      if (_inFlightEpoch == capturedEpoch) _inFlightEpoch = null;
     }
   }
 }
@@ -405,6 +511,8 @@ class CustomerSearchController extends Notifier<CustomerSearchState> {
   }
 
   Future<void> search(String rawQuery, {String? bearerToken}) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return;
     final trimmed = rawQuery.trim();
     if (trimmed.isEmpty) {
       clear();
@@ -413,6 +521,7 @@ class CustomerSearchController extends Notifier<CustomerSearchState> {
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
 
+    final capturedEpoch = epoch.current;
     final currentSeq = ++_requestSequence;
     state = state.copyWith(query: trimmed, isLoading: true, errorMessage: null);
 
@@ -421,8 +530,9 @@ class CustomerSearchController extends Notifier<CustomerSearchState> {
         _repo.listStalls(bearerToken: token, query: trimmed, limit: 20),
         _repo.listMenus(bearerToken: token, query: trimmed, limit: 20),
       ]);
-      if (currentSeq != _requestSequence) {
-        // Abaikan respons lama yang terlambat tiba.
+      if (!_isEpochActive(ref, capturedEpoch) ||
+          currentSeq != _requestSequence) {
+        // Abaikan respons lama yang terlambat tiba atau lintas sesi.
         return;
       }
       final stallsPage = results[0] as CatalogPageDto<CatalogStallDto>;
@@ -436,14 +546,20 @@ class CustomerSearchController extends Notifier<CustomerSearchState> {
         errorMessage: null,
       );
     } on KcApiException catch (error) {
-      if (currentSeq != _requestSequence) return;
+      if (!_isEpochActive(ref, capturedEpoch) ||
+          currentSeq != _requestSequence) {
+        return;
+      }
       state = state.copyWith(
         isLoading: false,
         hasSearched: true,
         errorMessage: error.safeUserMessage,
       );
     } catch (_) {
-      if (currentSeq != _requestSequence) return;
+      if (!_isEpochActive(ref, capturedEpoch) ||
+          currentSeq != _requestSequence) {
+        return;
+      }
       state = state.copyWith(
         isLoading: false,
         hasSearched: true,
@@ -460,17 +576,22 @@ class CustomerOrdersController extends Notifier<CustomerOrdersState> {
   CustomerRepository get _repo => ref.read(customerRepositoryProvider);
 
   Future<void> loadActive({String? bearerToken}) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
+    final capturedEpoch = epoch.current;
     state = state.copyWith(isLoadingActive: true, errorMessage: null);
     try {
       final res = await _repo.listOrders(bearerToken: token, scope: 'active');
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         activeOrders: res.items,
         isLoadingActive: false,
         hasLoadedActive: true,
       );
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         isLoadingActive: false,
         errorMessage: error.safeUserMessage,
@@ -479,17 +600,22 @@ class CustomerOrdersController extends Notifier<CustomerOrdersState> {
   }
 
   Future<void> loadHistory({String? bearerToken}) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
+    final capturedEpoch = epoch.current;
     state = state.copyWith(isLoadingHistory: true, errorMessage: null);
     try {
       final res = await _repo.listOrders(bearerToken: token, scope: 'history');
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         historyOrders: res.items,
         isLoadingHistory: false,
         hasLoadedHistory: true,
       );
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         isLoadingHistory: false,
         errorMessage: error.safeUserMessage,
@@ -501,19 +627,25 @@ class CustomerOrdersController extends Notifier<CustomerOrdersState> {
     String orderId, {
     String? bearerToken,
   }) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return null;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return null;
+    final capturedEpoch = epoch.current;
     try {
       final updated = await _repo.cancelOrder(
         bearerToken: token,
         orderId: orderId,
       );
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       await Future.wait([
         loadActive(bearerToken: token),
         loadHistory(bearerToken: token),
       ]);
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       return updated;
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       state = state.copyWith(errorMessage: error.safeUserMessage);
       return null;
     }
@@ -529,13 +661,18 @@ class CustomerOwnerApplicationController
   CustomerRepository get _repo => ref.read(customerRepositoryProvider);
 
   Future<void> loadState({String? bearerToken}) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
+    final capturedEpoch = epoch.current;
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final res = await _repo.getOwnerApplicationState(bearerToken: token);
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(data: res, isLoading: false, errorMessage: null);
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         isLoading: false,
         errorMessage: error.safeUserMessage,
@@ -549,8 +686,11 @@ class CustomerOwnerApplicationController
     required String reason,
     String? bearerToken,
   }) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return false;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty || state.isSubmitting) return false;
+    final capturedEpoch = epoch.current;
     state = state.copyWith(isSubmitting: true, errorMessage: null);
     try {
       final app = await _repo.submitOwnerApplication(
@@ -559,6 +699,7 @@ class CustomerOwnerApplicationController
         plannedLocation: plannedLocation,
         reason: reason,
       );
+      if (!_isEpochActive(ref, capturedEpoch)) return false;
       state = state.copyWith(
         isSubmitting: false,
         data: app,
@@ -566,6 +707,7 @@ class CustomerOwnerApplicationController
       );
       return true;
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return false;
       state = state.copyWith(
         isSubmitting: false,
         errorMessage: error.safeUserMessage,

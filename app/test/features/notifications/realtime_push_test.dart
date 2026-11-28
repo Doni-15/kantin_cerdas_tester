@@ -347,7 +347,7 @@ void main() {
           );
           await Future<void>.delayed(Duration.zero);
 
-          expect(refreshes, contains('order_signal'));
+          expect(refreshes, ['order_signal']);
           expect(
             container.read(realtimeOrderSyncControllerProvider).lastSeq,
             11,
@@ -387,6 +387,11 @@ void main() {
           );
           expect(fakeRepo.registeredDevices, hasLength(1));
 
+          final oldStream = fakeSse.currentController!;
+          ctrl.updateBearerToken('rotated-bearer');
+          await Future<void>.delayed(Duration.zero);
+          expect(fakeSse.connectCount, 2);
+          expect(oldStream.hasListener, isFalse);
           // Token refresh identik dideduplikasi; token baru didaftarkan ulang
           fakePush.tokenRefreshController.add('fcm-token-initial-0123456789');
           fakePush.tokenRefreshController.add('fcm-token-rotated-9876543210');
@@ -398,7 +403,15 @@ void main() {
           );
 
           // Logout cleanup -> DELETE /v1/notifications/devices/dev-1
-          await ctrl.cleanupOnLogout(bearerToken: 'token-a');
+          expect(
+            fakeRepo.registeredDevices.last['bearerToken'],
+            'rotated-bearer',
+          );
+          await ctrl.cleanupOnLogout();
+          expect(
+            fakeRepo.revokedDevices.single['bearerToken'],
+            'rotated-bearer',
+          );
           expect(fakeRepo.revokedDevices, hasLength(1));
           expect(fakeRepo.revokedDevices.first['deviceId'], 'dev-1');
           expect(

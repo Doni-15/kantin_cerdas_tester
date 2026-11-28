@@ -1,17 +1,22 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
+import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
 import 'package:kantin_cerdas/features/admin/application/admin_state.dart';
 import 'package:kantin_cerdas/features/admin/data/repositories/admin_repository.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
 
 // PENTING (Anti-Regresi Skenario M2 / CircularDependencyError):
-// Seluruh controller Admin HANYA membaca `adminRepositoryProvider` (stateless)
-// dan `authControllerProvider` (untuk bearer token bila tidak dipasok eksplisit).
+// Seluruh controller Admin HANYA membaca `adminRepositoryProvider` (stateless),
+// `kcSessionEpochProvider` (independen), dan `authControllerProvider`
+// (untuk bearer token bila tidak dipasok eksplisit).
 // Controller mutasi TIDAK PERNAH membaca derived provider yang me-watch dirinya
 // sendiri ataupun controller Admin lain.
 String? _readBearer(Ref ref) =>
     ref.read(authControllerProvider).session?.accessToken;
+
+bool _isEpochActive(Ref ref, int capturedEpoch) =>
+    ref.mounted && ref.read(kcSessionEpochProvider).isValid(capturedEpoch);
 
 class AdminDashboardController extends Notifier<AdminDashboardState> {
   @override
@@ -20,13 +25,18 @@ class AdminDashboardController extends Notifier<AdminDashboardState> {
   AdminRepository get _repo => ref.read(adminRepositoryProvider);
 
   Future<void> loadDashboard({String? bearerToken}) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
+    final capturedEpoch = epoch.current;
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final summary = await _repo.getDashboard(bearerToken: token);
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(dashboard: summary, isLoading: false);
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       // Jangan pernah menimpa dengan angka 0 palsu saat fetch gagal.
       state = state.copyWith(
         isLoading: false,
@@ -47,8 +57,11 @@ class AdminApplicationsController extends Notifier<AdminApplicationsState> {
   }
 
   Future<void> loadApplications({String? bearerToken}) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
+    final capturedEpoch = epoch.current;
     state = state.copyWith(
       isLoadingPending: true,
       isLoadingHistory: true,
@@ -59,6 +72,7 @@ class AdminApplicationsController extends Notifier<AdminApplicationsState> {
         _repo.listApplications(bearerToken: token, scope: 'pending'),
         _repo.listApplications(bearerToken: token, scope: 'history'),
       ]);
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         pendingItems: results[0],
         historyItems: results[1],
@@ -66,6 +80,7 @@ class AdminApplicationsController extends Notifier<AdminApplicationsState> {
         isLoadingHistory: false,
       );
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         isLoadingPending: false,
         isLoadingHistory: false,
@@ -79,10 +94,12 @@ class AdminApplicationsController extends Notifier<AdminApplicationsState> {
     String applicationId, {
     String? bearerToken,
   }) async {
-    if (state.isMutating) return null;
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (state.isMutating || epoch.isTerminating) return null;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return null;
 
+    final capturedEpoch = epoch.current;
     state = state.copyWith(isMutating: true, mutationErrorMessage: null);
     try {
       final updated = await _repo.reviewApplication(
@@ -90,9 +107,11 @@ class AdminApplicationsController extends Notifier<AdminApplicationsState> {
         applicationId: applicationId,
         decision: 'disetujui',
       );
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       _applyReviewedApplication(updated);
       return updated;
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       state = state.copyWith(
         isMutating: false,
         mutationErrorMessage: error.safeUserMessage,
@@ -107,7 +126,8 @@ class AdminApplicationsController extends Notifier<AdminApplicationsState> {
     String reason, {
     String? bearerToken,
   }) async {
-    if (state.isMutating) return null;
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (state.isMutating || epoch.isTerminating) return null;
     final trimmedReason = reason.trim();
     if (trimmedReason.isEmpty) {
       state = state.copyWith(
@@ -118,6 +138,7 @@ class AdminApplicationsController extends Notifier<AdminApplicationsState> {
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return null;
 
+    final capturedEpoch = epoch.current;
     state = state.copyWith(isMutating: true, mutationErrorMessage: null);
     try {
       final updated = await _repo.reviewApplication(
@@ -126,9 +147,11 @@ class AdminApplicationsController extends Notifier<AdminApplicationsState> {
         decision: 'ditolak',
         rejectionReason: trimmedReason,
       );
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       _applyReviewedApplication(updated);
       return updated;
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       state = state.copyWith(
         isMutating: false,
         mutationErrorMessage: error.safeUserMessage,
@@ -172,6 +195,8 @@ class AdminUsersController extends Notifier<AdminUsersState> {
     bool clearStatusFilter = false,
     String? bearerToken,
   }) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return;
     final nextQuery = query ?? state.query;
     final nextRole = clearRoleFilter ? null : (roleFilter ?? state.roleFilter);
     final nextStatus = clearStatusFilter
@@ -179,6 +204,7 @@ class AdminUsersController extends Notifier<AdminUsersState> {
         : (statusFilter ?? state.statusFilter);
 
     final token = bearerToken ?? _readBearer(ref);
+    final capturedEpoch = epoch.current;
     state = state.copyWith(
       query: nextQuery,
       roleFilter: nextRole,
@@ -197,8 +223,10 @@ class AdminUsersController extends Notifier<AdminUsersState> {
             : (nextStatus ? 'active' : 'inactive'),
         query: nextQuery,
       );
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(items: users, isLoading: false);
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         isLoading: false,
         errorMessage: error.safeUserMessage,
@@ -214,7 +242,8 @@ class AdminUsersController extends Notifier<AdminUsersState> {
     String reason, {
     String? bearerToken,
   }) async {
-    if (state.isMutating) return null;
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (state.isMutating || epoch.isTerminating) return null;
     final trimmedReason = reason.trim();
     if (trimmedReason.isEmpty) {
       state = state.copyWith(
@@ -225,6 +254,7 @@ class AdminUsersController extends Notifier<AdminUsersState> {
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return null;
 
+    final capturedEpoch = epoch.current;
     state = state.copyWith(isMutating: true, mutationErrorMessage: null);
     try {
       final updated = await _repo.setUserActiveStatus(
@@ -233,9 +263,11 @@ class AdminUsersController extends Notifier<AdminUsersState> {
         isActive: false,
         reason: trimmedReason,
       );
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       _applyUpdatedUser(updated);
       return updated;
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       state = state.copyWith(
         isMutating: false,
         mutationErrorMessage: error.safeUserMessage,
@@ -249,10 +281,12 @@ class AdminUsersController extends Notifier<AdminUsersState> {
     String userId, {
     String? bearerToken,
   }) async {
-    if (state.isMutating) return null;
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (state.isMutating || epoch.isTerminating) return null;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return null;
 
+    final capturedEpoch = epoch.current;
     state = state.copyWith(isMutating: true, mutationErrorMessage: null);
     try {
       final updated = await _repo.setUserActiveStatus(
@@ -260,9 +294,11 @@ class AdminUsersController extends Notifier<AdminUsersState> {
         targetUserId: userId,
         isActive: true,
       );
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       _applyUpdatedUser(updated);
       return updated;
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return null;
       state = state.copyWith(
         isMutating: false,
         mutationErrorMessage: error.safeUserMessage,
@@ -292,8 +328,11 @@ class AdminStallsController extends Notifier<AdminStallsState> {
 
   /// Read-only monitoring daftar kantin (`ADMIN-004`).
   Future<void> loadStalls({String? query, String? bearerToken}) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return;
     final nextQuery = query ?? state.query;
     final token = bearerToken ?? _readBearer(ref);
+    final capturedEpoch = epoch.current;
     state = state.copyWith(
       query: nextQuery,
       isLoading: token != null && token.isNotEmpty,
@@ -306,8 +345,10 @@ class AdminStallsController extends Notifier<AdminStallsState> {
         bearerToken: token,
         query: nextQuery,
       );
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(items: stalls, isLoading: false);
     } on KcApiException catch (error) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         isLoading: false,
         errorMessage: error.safeUserMessage,

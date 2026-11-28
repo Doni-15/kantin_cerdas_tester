@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/painting.dart';
@@ -5,67 +6,131 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kantin_cerdas/core/config/app_config.dart';
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
+import 'package:kantin_cerdas/core/session/kc_auth_refresh_bridge.dart';
+import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
 import 'package:kantin_cerdas/core/storage/kc_session_storage.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
+import 'package:kantin_cerdas/features/auth/data/auth_platform.dart';
 import 'package:kantin_cerdas/features/auth/data/models/auth_models.dart';
 import 'package:kantin_cerdas/features/auth/data/repositories/auth_repository.dart';
-import 'package:kantin_cerdas/features/auth/data/auth_platform.dart';
+
+/// Hasil eksplisit proses terminasi sesi/logout (`B1` & `B2`).
+class KcLogoutResult {
+  const KcLogoutResult({
+    required this.localSessionTerminated,
+    required this.remoteRevocationConfirmed,
+    required this.deviceRevocationConfirmed,
+    required this.clearResult,
+    this.statusMessage,
+    this.errorMessage,
+  });
+
+  final bool localSessionTerminated;
+  final bool remoteRevocationConfirmed;
+  final bool deviceRevocationConfirmed;
+  final KcSessionClearResult clearResult;
+  final String? statusMessage;
+  final String? errorMessage;
+}
 
 /// Controller autentikasi berbasis Riverpod `Notifier` (`flutter_riverpod ^3.5.0`).
 ///
 /// Menjaga batas otorisasi server: role, status verifikasi email, dan
 /// kelengkapan profil selalu ditentukan dari respons backend Shelf.
 class AuthController extends Notifier<AuthState> {
-  bool _mutationInFlight = false;
+  Object? _mutation;
+  int? _installEpoch;
+  bool get _mutationInFlight => _mutation != null;
+  String? _previousBearer;
+  Future<KcLogoutResult>? _activeLogoutFuture;
+  Future<String?>? _refreshInFlight;
+  int _refreshInFlightEpoch = -1;
   String? _verificationToken;
 
   @override
-  AuthState build() => AuthState.initial();
+  AuthState build() {
+    final bridge = ref.read(kcAuthRefreshBridgeProvider);
+    Future<String?> handleUnauthorized({
+      required String failedBearerToken,
+      required int expectedEpoch,
+    }) {
+      return refreshSessionIfNeeded(
+        failedBearerToken: failedBearerToken,
+        expectedEpoch: expectedEpoch,
+      );
+    }
+
+    bridge.register(handleUnauthorized);
+    bridge.sessionRejected = (token, epoch) async {
+      if (ref.mounted &&
+          _sessionEpoch.isValid(epoch) &&
+          state.session?.accessToken == token) {
+        await forceSessionExpired();
+      }
+    };
+    ref.onDispose(() {
+      bridge.clear(handleUnauthorized);
+    });
+    return AuthState.initial();
+  }
 
   AuthRepository get _repository => ref.read(authRepositoryProvider);
   KcSessionStorage get _storage => ref.read(kcSessionStorageProvider);
   KcAppConfig get _config => ref.read(kcAppConfigProvider);
+  KcSessionEpoch get _sessionEpoch => ref.read(kcSessionEpochProvider);
+
+  bool get _isLoggingOut => _activeLogoutFuture != null || state.isLoggingOut;
 
   /// Memulihkan sesi tersimpan (bila ada) dan memvalidasinya langsung ke backend.
   Future<void> restoreSession() async {
-    if (_mutationInFlight) return;
-    _mutationInFlight = true;
+    if (_mutationInFlight || _isLoggingOut) return;
+    final operation = _mutation = Object();
+    final startEpoch = _sessionEpoch.current;
     state = state.copyWith(isInitializing: true, errorMessage: null);
     try {
       final stored = await _storage.read();
+      if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
       if (stored == null) {
         state = state.copyWith(isInitializing: false, screen: AuthScreen.login);
         return;
       }
 
-      AuthSessionDto activeSession;
-      if (stored.isExpiredAt(DateTime.now())) {
+      AuthSessionDto? activeSession;
+      if (!stored.isExpiredAt(DateTime.now())) {
+        try {
+          final account = await _repository.getMe(
+            accessToken: stored.accessToken,
+          );
+          activeSession = AuthSessionDto(
+            accessToken: stored.accessToken,
+            refreshToken: stored.refreshToken,
+            expiresAt: stored.expiresAt,
+            account: account,
+          );
+        } on KcApiException catch (error) {
+          if (!error.isUnauthorized) rethrow;
+        }
+      }
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
+      if (activeSession == null) {
         activeSession = await _repository.refreshSession(
           refreshToken: stored.refreshToken,
         );
+        if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
         await _storage.write(activeSession.toStoredSession());
-      } else {
-        final account = await _repository.getMe(
-          accessToken: stored.accessToken,
-        );
-        activeSession = AuthSessionDto(
-          accessToken: stored.accessToken,
-          refreshToken: stored.refreshToken,
-          expiresAt: stored.expiresAt,
-          account: account,
-        );
+        if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       }
-
-      await _applyVerifiedSession(activeSession);
+      await _applyVerifiedSession(activeSession, startEpoch);
     } on KcApiException catch (error) {
+      if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
       if (error.isUnauthorized ||
           error.isAccountInactive ||
           error.isEmailNotVerified) {
-        await _storage.clear();
-        state = AuthState.initial().copyWith(
-          screen: AuthScreen.login,
-          errorMessage: error.safeUserMessage,
-        );
+        await forceSessionExpired(message: error.safeUserMessage);
       } else {
         state = state.copyWith(
           isInitializing: false,
@@ -73,19 +138,165 @@ class AuthController extends Notifier<AuthState> {
         );
       }
     } catch (_) {
+      if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
       state = state.copyWith(
         isInitializing: false,
         errorMessage: 'Gagal memulihkan sesi. Silakan masuk kembali.',
       );
     } finally {
-      _mutationInFlight = false;
+      if (identical(_mutation, operation)) _mutation = null;
     }
+  }
+
+  /// Single-flight runtime access-token refresh (`B6`).
+  ///
+  /// - Mencegah refresh storm saat banyak request `401` datang bersamaan.
+  /// - Tidak berjalan ketika logout berlangsung.
+  /// - Tidak menghidupkan kembali sesi lama bila refresh selesai terlambat.
+  /// - Membedakan kegagalan jaringan (pertahankan sesi) dari sesi invalid/dicabut.
+  Future<String?> refreshSessionIfNeeded({
+    String? failedBearerToken,
+    int? expectedEpoch,
+    void Function(String nextBearerToken)? onTokenRefreshed,
+  }) async {
+    if (!ref.mounted ||
+        _installEpoch != null ||
+        _isLoggingOut ||
+        _sessionEpoch.isTerminating) {
+      return null;
+    }
+    final currentSession = state.session;
+    final currentAccount = state.account;
+    if (currentSession == null || currentAccount == null) {
+      return null;
+    }
+
+    final currentEpoch = _sessionEpoch.current;
+    if (expectedEpoch != null && expectedEpoch != currentEpoch) {
+      return null;
+    }
+
+    // Jika request lain baru saja menyegarkan token ke nilai baru, pakai langsung.
+    if (failedBearerToken != null &&
+        failedBearerToken.isNotEmpty &&
+        currentSession.accessToken != failedBearerToken) {
+      if (failedBearerToken != _previousBearer) return null;
+      if (!currentSession.toStoredSession().isExpiredAt(DateTime.now())) {
+        return currentSession.accessToken;
+      }
+    }
+
+    final activeRefresh = _refreshInFlight;
+    if (activeRefresh != null && _refreshInFlightEpoch == currentEpoch) {
+      return activeRefresh;
+    }
+
+    final startEpoch = currentEpoch;
+    final startAccountId = currentAccount.id;
+    final refreshToken = currentSession.refreshToken;
+    if (refreshToken.isEmpty) {
+      return null;
+    }
+
+    Future<String?> runRefresh() async {
+      try {
+        final refreshed = await _repository.refreshSession(
+          refreshToken: refreshToken,
+        );
+
+        // Guard late completion: jangan pernah menghidupkan sesi lama setelah
+        // logout, account switch, atau perubahan epoch.
+        if (!ref.mounted ||
+            _installEpoch != null ||
+            _isLoggingOut ||
+            !_sessionEpoch.isValid(
+              startEpoch,
+              expectedAccountId: startAccountId,
+            )) {
+          return null;
+        }
+
+        if (refreshed.account.id != startAccountId) {
+          throw KcApiException.invalidResponse();
+        }
+        try {
+          await _storage.write(refreshed.toStoredSession());
+        } catch (_) {
+          throw const KcApiException(
+            statusCode: 0,
+            code: 'SESSION_STORAGE_ERROR',
+            message:
+                'Sesi baru belum dapat disimpan di penyimpanan aman perangkat.',
+          );
+        }
+
+        // Periksa ulang setelah I/O storage bila logout dimulai saat write berjalan.
+        if (!ref.mounted ||
+            _installEpoch != null ||
+            _isLoggingOut ||
+            !_sessionEpoch.isValid(
+              startEpoch,
+              expectedAccountId: startAccountId,
+            )) {
+          return null;
+        }
+
+        _previousBearer = currentSession.accessToken;
+        if (currentAccount.role != refreshed.account.role ||
+            currentAccount.profileComplete !=
+                refreshed.account.profileComplete) {
+          _previousBearer = null;
+          _sessionEpoch.beginSession(startAccountId);
+        }
+        state = state.copyWith(
+          session: refreshed,
+          account: refreshed.account,
+          screen: refreshed.account.profileComplete
+              ? AuthScreen.authenticated
+              : AuthScreen.registerStep2,
+        );
+        onTokenRefreshed?.call(refreshed.accessToken);
+        return refreshed.accessToken;
+      } on KcApiException catch (error) {
+        if (!ref.mounted ||
+            _installEpoch != null ||
+            _isLoggingOut ||
+            !_sessionEpoch.isValid(
+              startEpoch,
+              expectedAccountId: startAccountId,
+            )) {
+          return null;
+        }
+        // Bedakan kegagalan jaringan/5xx dari sesi invalid/dicabut oleh server.
+        if (error.isUnauthorized ||
+            error.isAccountInactive ||
+            error.isEmailNotVerified) {
+          await forceSessionExpired(message: error.safeUserMessage);
+        }
+        rethrow;
+      } on FormatException {
+        throw KcApiException.invalidResponse();
+      } finally {
+        if (_refreshInFlightEpoch == startEpoch) {
+          _refreshInFlight = null;
+          _refreshInFlightEpoch = -1;
+        }
+      }
+    }
+
+    final future = runRefresh();
+    _refreshInFlight = future;
+    _refreshInFlightEpoch = startEpoch;
+    return future;
   }
 
   /// Login via email dan password ke `POST /v1/auth/login`.
   Future<void> login({required String email, required String password}) async {
-    if (_mutationInFlight) return;
-    _mutationInFlight = true;
+    if (_mutationInFlight || _isLoggingOut) return;
+    final operation = _mutation = Object();
+    final startEpoch = _sessionEpoch.current;
     final cleanEmail = email.trim();
     state = state.copyWith(
       isSubmitting: true,
@@ -97,9 +308,12 @@ class AuthController extends Notifier<AuthState> {
         email: cleanEmail,
         password: password,
       );
-      await _storage.write(session.toStoredSession());
-      await _applyVerifiedSession(session);
+      if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
+      await _applyVerifiedSession(session, startEpoch, persist: true);
     } on KcApiException catch (error) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       if (error.isEmailNotVerified) {
         state = state.copyWith(
           isSubmitting: false,
@@ -114,12 +328,13 @@ class AuthController extends Notifier<AuthState> {
         );
       }
     } catch (_) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isSubmitting: false,
         errorMessage: 'Terjadi kesalahan saat masuk. Silakan coba lagi.',
       );
     } finally {
-      _mutationInFlight = false;
+      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
@@ -130,8 +345,9 @@ class AuthController extends Notifier<AuthState> {
     required String email,
     required String password,
   }) async {
-    if (_mutationInFlight) return;
-    _mutationInFlight = true;
+    if (_mutationInFlight || _isLoggingOut) return;
+    final operation = _mutation = Object();
+    final startEpoch = _sessionEpoch.current;
     final cleanName = fullName.trim();
     final cleanEmail = email.trim();
     state = state.copyWith(
@@ -147,6 +363,7 @@ class AuthController extends Notifier<AuthState> {
         password: password,
         displayName: cleanName,
       );
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isSubmitting: false,
         screen: AuthScreen.verifyEmail,
@@ -154,24 +371,27 @@ class AuthController extends Notifier<AuthState> {
         statusMessage: 'Tautan verifikasi telah dikirim ke email kamu.',
       );
     } on KcApiException catch (error) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isSubmitting: false,
         errorMessage: error.safeUserMessage,
       );
     } catch (_) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isSubmitting: false,
         errorMessage: 'Pendaftaran gagal diproses. Silakan coba lagi.',
       );
     } finally {
-      _mutationInFlight = false;
+      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
   /// Memproses tautan verifikasi email (`token_hash`) ke `POST /v1/auth/verify-email/link`.
   Future<void> verifyEmailLink(String tokenHash) async {
-    if (_mutationInFlight) return;
-    _mutationInFlight = true;
+    if (_mutationInFlight || _isLoggingOut) return;
+    final operation = _mutation = Object();
+    final startEpoch = _sessionEpoch.current;
     state = state.copyWith(
       isCheckingVerification: true,
       errorMessage: null,
@@ -179,25 +399,30 @@ class AuthController extends Notifier<AuthState> {
     );
     try {
       final session = await _repository.verifyEmailLink(tokenHash: tokenHash);
-      await _storage.write(session.toStoredSession());
-      await _applyVerifiedSession(session);
+      if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
+      await _applyVerifiedSession(session, startEpoch, persist: true);
     } on KcApiException catch (error) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isCheckingVerification: false,
         screen: AuthScreen.verifyEmail,
         errorMessage: error.safeUserMessage,
       );
     } catch (_) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isCheckingVerification: false,
         errorMessage: 'Gagal memverifikasi tautan email. Coba lagi.',
       );
     } finally {
-      _mutationInFlight = false;
+      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
   void openVerificationLink(String? hash) {
+    if (_isLoggingOut) return;
     _verificationToken = hash;
     state = state.copyWith(
       screen: AuthScreen.verifyEmail,
@@ -209,13 +434,14 @@ class AuthController extends Notifier<AuthState> {
   /// Meminta backend memeriksa status verifikasi aktual tanpa menetapkan
   /// status verified secara lokal di UI.
   Future<void> checkEmailVerificationStatus() async {
-    if (_mutationInFlight) return;
+    if (_mutationInFlight || _isLoggingOut) return;
     final hash = _verificationToken;
     if (hash != null) {
       await verifyEmailLink(hash);
       return;
     }
-    _mutationInFlight = true;
+    final operation = _mutation = Object();
+    final startEpoch = _sessionEpoch.current;
     state = state.copyWith(
       isCheckingVerification: true,
       errorMessage: null,
@@ -223,6 +449,9 @@ class AuthController extends Notifier<AuthState> {
     );
     try {
       final stored = await _storage.read();
+      if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
       if (stored == null) {
         state = state.copyWith(
           isCheckingVerification: false,
@@ -232,6 +461,9 @@ class AuthController extends Notifier<AuthState> {
         return;
       }
       final account = await _repository.getMe(accessToken: stored.accessToken);
+      if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
       final expected =
           state.pendingVerificationEmail ?? state.registrationEmail;
       if (expected == null ||
@@ -248,19 +480,21 @@ class AuthController extends Notifier<AuthState> {
         expiresAt: stored.expiresAt,
         account: account,
       );
-      await _applyVerifiedSession(session);
+      await _applyVerifiedSession(session, startEpoch);
     } on KcApiException catch (error) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isCheckingVerification: false,
         errorMessage: error.safeUserMessage,
       );
     } catch (_) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isCheckingVerification: false,
         errorMessage: 'Tidak dapat memeriksa status verifikasi saat ini.',
       );
     } finally {
-      _mutationInFlight = false;
+      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
@@ -268,8 +502,9 @@ class AuthController extends Notifier<AuthState> {
   Future<void> resendVerificationEmail() async {
     final targetEmail =
         state.pendingVerificationEmail ?? state.registrationEmail ?? '';
-    if (_mutationInFlight || targetEmail.isEmpty) return;
-    _mutationInFlight = true;
+    if (_mutationInFlight || _isLoggingOut || targetEmail.isEmpty) return;
+    final operation = _mutation = Object();
+    final startEpoch = _sessionEpoch.current;
     state = state.copyWith(
       isResendingVerification: true,
       errorMessage: null,
@@ -277,37 +512,42 @@ class AuthController extends Notifier<AuthState> {
     );
     try {
       await _repository.resendVerificationEmail(email: targetEmail);
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isResendingVerification: false,
         statusMessage: 'Tautan verifikasi baru telah dikirim ulang.',
       );
     } on KcApiException catch (error) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isResendingVerification: false,
         errorMessage: error.safeUserMessage,
       );
     } catch (_) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isResendingVerification: false,
         errorMessage: 'Gagal mengirim ulang email verifikasi.',
       );
     } finally {
-      _mutationInFlight = false;
+      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
   Future<void> startGoogleLogin() async {
-    if (_mutationInFlight) return;
+    if (_mutationInFlight || _isLoggingOut) return;
     if (!_config.authGoogleEnabled) {
       state = state.copyWith(
         errorMessage: 'Login dengan Google belum tersedia saat ini.',
       );
       return;
     }
-    _mutationInFlight = true;
+    final operation = _mutation = Object();
+    final startEpoch = _sessionEpoch.current;
     state = state.copyWith(isGoogleSubmitting: true, errorMessage: null);
     try {
       final config = await _repository.getGoogleConfig();
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       final server = Uri.parse(config.supabaseUrl);
       final client = _config.parsedSupabaseUri ?? server;
       const local = {'localhost', '127.0.0.1', '10.0.2.2', '::1'};
@@ -326,59 +566,83 @@ class AuthController extends Notifier<AuthState> {
           .read(authPlatformProvider)
           .launchGoogle(Uri.parse(client.origin));
     } on KcApiException catch (e) {
-      state = state.copyWith(errorMessage: e.safeUserMessage);
+      if (ref.mounted && _sessionEpoch.isValid(startEpoch)) {
+        state = state.copyWith(errorMessage: e.safeUserMessage);
+      }
     } catch (_) {
-      state = state.copyWith(
-        errorMessage: 'Tidak dapat membuka login Google. Coba lagi.',
-      );
+      if (ref.mounted && _sessionEpoch.isValid(startEpoch)) {
+        state = state.copyWith(
+          errorMessage: 'Tidak dapat membuka login Google. Coba lagi.',
+        );
+      }
     } finally {
-      state = state.copyWith(isGoogleSubmitting: false);
-      _mutationInFlight = false;
+      if (ref.mounted && _sessionEpoch.isValid(startEpoch)) {
+        state = state.copyWith(isGoogleSubmitting: false);
+      }
+      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
   Future<void> handleGoogleCallback(Uri uri) async {
     if (!_config.authGoogleEnabled ||
         _mutationInFlight ||
+        _isLoggingOut ||
         !(state.screen == AuthScreen.login ||
             state.screen == AuthScreen.registerStep1)) {
       return;
     }
+    final startEpoch = _sessionEpoch.current;
     try {
       final result = await ref
           .read(authPlatformProvider)
           .consumeGoogleCallback(uri);
-      if (result == null) return;
+      if (result == null ||
+          !ref.mounted ||
+          !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
       await exchangeGooglePkce(
         code: result.code,
         codeVerifier: result.codeVerifier,
         origin: result.origin,
       );
     } catch (_) {
-      state = state.copyWith(
-        errorMessage: 'Gagal memproses login Google. Coba lagi.',
-      );
+      if (ref.mounted && _sessionEpoch.isValid(startEpoch)) {
+        state = state.copyWith(
+          errorMessage: 'Gagal memproses login Google. Coba lagi.',
+        );
+      }
     }
   }
 
   Future<void> pickProfilePhoto() async {
-    if (_mutationInFlight) return;
-    _mutationInFlight = true;
+    if (_mutationInFlight || _isLoggingOut) return;
+    final operation = _mutation = Object();
+    final startEpoch = _sessionEpoch.current;
     state = state.copyWith(isPickingPhoto: true, errorMessage: null);
     try {
       final picked = await ref.read(authPlatformProvider).pickPhoto();
+      if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
       if (picked != null) {
         selectLocalProfilePhoto(bytes: picked.bytes, mimeType: picked.mimeType);
       }
     } on FormatException catch (e) {
-      state = state.copyWith(errorMessage: e.message);
+      if (ref.mounted && !_isLoggingOut && _sessionEpoch.isValid(startEpoch)) {
+        state = state.copyWith(errorMessage: e.message);
+      }
     } catch (_) {
-      state = state.copyWith(
-        errorMessage: 'Tidak dapat membaca foto. Pilih ulang foto profil.',
-      );
+      if (ref.mounted && !_isLoggingOut && _sessionEpoch.isValid(startEpoch)) {
+        state = state.copyWith(
+          errorMessage: 'Tidak dapat membaca foto. Pilih ulang foto profil.',
+        );
+      }
     } finally {
-      state = state.copyWith(isPickingPhoto: false);
-      _mutationInFlight = false;
+      if (ref.mounted && !_isLoggingOut && _sessionEpoch.isValid(startEpoch)) {
+        state = state.copyWith(isPickingPhoto: false);
+      }
+      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
@@ -388,7 +652,7 @@ class AuthController extends Notifier<AuthState> {
     required String codeVerifier,
     String? origin,
   }) async {
-    if (_mutationInFlight) return;
+    if (_mutationInFlight || _isLoggingOut) return;
     if (!_config.authGoogleEnabled) {
       state = state.copyWith(
         errorMessage: 'Login dengan Google belum tersedia saat ini.',
@@ -396,7 +660,8 @@ class AuthController extends Notifier<AuthState> {
       return;
     }
 
-    _mutationInFlight = true;
+    final operation = _mutation = Object();
+    final startEpoch = _sessionEpoch.current;
     state = state.copyWith(
       isGoogleSubmitting: true,
       errorMessage: null,
@@ -410,20 +675,24 @@ class AuthController extends Notifier<AuthState> {
             origin ??
             (_config.supabaseUrl.isEmpty ? null : _config.supabaseUrl),
       );
-      await _storage.write(session.toStoredSession());
-      await _applyVerifiedSession(session);
+      if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
+      await _applyVerifiedSession(session, startEpoch, persist: true);
     } on KcApiException catch (error) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isGoogleSubmitting: false,
         errorMessage: error.safeUserMessage,
       );
     } catch (_) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isGoogleSubmitting: false,
         errorMessage: 'Gagal memproses login Google. Silakan coba lagi.',
       );
     } finally {
-      _mutationInFlight = false;
+      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
@@ -444,7 +713,7 @@ class AuthController extends Notifier<AuthState> {
   /// kelengkapan profil di backend (`PUT /auth/profile/photo`,
   /// `POST /auth/profile/photo/google`, `PUT /auth/profile`, lalu `GET /auth/me`).
   Future<void> completeProfileSetup() async {
-    if (_mutationInFlight) return;
+    if (_mutationInFlight || _isLoggingOut) return;
     final activeSession = state.session;
     final currentAccount = state.account;
     if (activeSession == null || currentAccount == null) {
@@ -467,7 +736,8 @@ class AuthController extends Notifier<AuthState> {
       return;
     }
 
-    _mutationInFlight = true;
+    final operation = _mutation = Object();
+    final startEpoch = _sessionEpoch.current;
     state = state.copyWith(
       isUploadingPhoto: true,
       errorMessage: null,
@@ -487,27 +757,45 @@ class AuthController extends Notifier<AuthState> {
         );
       }
 
+      if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
+
       if (currentAccount.displayName == null ||
           currentAccount.displayName!.trim().isEmpty) {
         final fallbackName =
             state.registrationFullName ?? currentAccount.suggestedName;
         if (fallbackName != null && fallbackName.trim().isNotEmpty) {
           await _repository.updateProfileName(
-            accessToken: activeSession.accessToken,
+            accessToken: state.session!.accessToken,
             displayName: fallbackName.trim(),
           );
         }
       }
 
+      if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
+
       final refreshedAccount = await _repository.getMe(
-        accessToken: activeSession.accessToken,
+        accessToken: state.session!.accessToken,
       );
+      if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
+      if (refreshedAccount.id != currentAccount.id) {
+        throw KcApiException.invalidResponse();
+      }
       final updatedSession = AuthSessionDto(
-        accessToken: activeSession.accessToken,
-        refreshToken: activeSession.refreshToken,
-        expiresAt: activeSession.expiresAt,
+        accessToken: state.session!.accessToken,
+        refreshToken: state.session!.refreshToken,
+        expiresAt: state.session!.expiresAt,
         account: refreshedAccount,
       );
+
+      if (refreshedAccount.profileComplete) {
+        _sessionEpoch.beginSession(refreshedAccount.id);
+      }
 
       state = state.copyWith(
         isUploadingPhoto: false,
@@ -524,57 +812,118 @@ class AuthController extends Notifier<AuthState> {
             : 'Lengkapi foto profil dan nama lengkap untuk melanjutkan.',
       );
     } on KcApiException catch (error) {
+      if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
       state = state.copyWith(
         isUploadingPhoto: false,
         errorMessage: error.safeUserMessage,
       );
     } catch (_) {
+      if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
       state = state.copyWith(
         isUploadingPhoto: false,
         errorMessage: 'Gagal menyimpan foto profil. Silakan coba lagi.',
       );
     } finally {
-      _mutationInFlight = false;
+      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
   void discardProfileDraft() {
-    state = state.copyWith(pendingPhotoBytes: null, pendingPhotoMimeType: null, errorMessage: null);
+    state = state.copyWith(
+      pendingPhotoBytes: null,
+      pendingPhotoMimeType: null,
+      errorMessage: null,
+    );
   }
 
   Future<void> saveEditedProfile(String name) async {
     final session = state.session;
     final account = state.account;
-    if (_mutationInFlight || session == null || account == null) return;
-    _mutationInFlight = true;
+    if (_mutationInFlight ||
+        _isLoggingOut ||
+        session == null ||
+        account == null) {
+      return;
+    }
+    final operation = _mutation = Object();
+    final startEpoch = _sessionEpoch.current;
     state = state.copyWith(isUploadingPhoto: true, errorMessage: null);
     try {
       final bytes = state.pendingPhotoBytes;
       if (bytes != null) {
-        final saved = await _repository.uploadProfilePhoto(accessToken: session.accessToken,
-            bytes: bytes, contentType: state.pendingPhotoMimeType!);
-        state = state.copyWith(profilePhotoBytes: saved, pendingPhotoBytes: null,
-            pendingPhotoMimeType: null, usingGoogleDefaultPhoto: false);
+        final saved = await _repository.uploadProfilePhoto(
+          accessToken: session.accessToken,
+          bytes: bytes,
+          contentType: state.pendingPhotoMimeType!,
+        );
+        if (!ref.mounted ||
+            _isLoggingOut ||
+            !_sessionEpoch.isValid(startEpoch)) {
+          return;
+        }
+        state = state.copyWith(
+          profilePhotoBytes: saved,
+          pendingPhotoBytes: null,
+          pendingPhotoMimeType: null,
+          usingGoogleDefaultPhoto: false,
+        );
       }
+      final currentToken = state.session!.accessToken;
       final updated = name.trim() != account.displayName
-          ? await _repository.updateProfileName(accessToken: session.accessToken, displayName: name.trim())
-          : await _repository.getMe(accessToken: session.accessToken);
-      state = state.copyWith(account: updated, session: AuthSessionDto(accessToken: session.accessToken,
-        refreshToken: session.refreshToken, expiresAt: session.expiresAt, account: updated));
+          ? await _repository.updateProfileName(
+              accessToken: currentToken,
+              displayName: name.trim(),
+            )
+          : await _repository.getMe(accessToken: currentToken);
+      if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        return;
+      }
+      if (updated.id != account.id) throw KcApiException.invalidResponse();
+      if (updated.role != account.role ||
+          updated.profileComplete != account.profileComplete) {
+        _previousBearer = null;
+        _sessionEpoch.beginSession(updated.id);
+      }
+      state = state.copyWith(
+        screen: updated.profileComplete
+            ? AuthScreen.authenticated
+            : AuthScreen.registerStep2,
+        isUploadingPhoto: false,
+        account: updated,
+        session: AuthSessionDto(
+          accessToken: state.session!.accessToken,
+          refreshToken: state.session!.refreshToken,
+          expiresAt: state.session!.expiresAt,
+          account: updated,
+        ),
+      );
     } on KcApiException catch (e) {
-      state = state.copyWith(errorMessage: e.safeUserMessage);
+      if (ref.mounted && !_isLoggingOut && _sessionEpoch.isValid(startEpoch)) {
+        state = state.copyWith(errorMessage: e.safeUserMessage);
+      }
     } catch (_) {
-      state = state.copyWith(errorMessage: 'Gagal menyimpan profil. Coba lagi.');
+      if (ref.mounted && !_isLoggingOut && _sessionEpoch.isValid(startEpoch)) {
+        state = state.copyWith(
+          errorMessage: 'Gagal menyimpan profil. Coba lagi.',
+        );
+      }
     } finally {
-      state = state.copyWith(isUploadingPhoto: false);
-      _mutationInFlight = false;
+      if (ref.mounted && !_isLoggingOut && _sessionEpoch.isValid(startEpoch)) {
+        state = state.copyWith(isUploadingPhoto: false);
+      }
+      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
   /// Meminta tautan pemulihan password ke `POST /v1/auth/password-reset`.
   Future<void> requestPasswordReset(String email) async {
-    if (_mutationInFlight) return;
-    _mutationInFlight = true;
+    if (_mutationInFlight || _isLoggingOut) return;
+    final operation = _mutation = Object();
+    final startEpoch = _sessionEpoch.current;
     state = state.copyWith(
       isSubmitting: true,
       forgotPasswordSubmitted: false,
@@ -582,30 +931,34 @@ class AuthController extends Notifier<AuthState> {
     );
     try {
       await _repository.requestPasswordReset(email: email.trim());
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isSubmitting: false,
         forgotPasswordSubmitted: true,
       );
     } on KcApiException catch (error) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isSubmitting: false,
         errorMessage: error.safeUserMessage,
       );
     } catch (_) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isSubmitting: false,
         errorMessage: 'Gagal memproses permintaan pemulihan password.',
       );
     } finally {
-      _mutationInFlight = false;
+      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
   /// Memverifikasi keabsahan `token_hash` tautan reset melalui
   /// `POST /v1/auth/password-reset/check` sebelum membuka form reset.
   Future<void> openPasswordResetLink(String tokenHash) async {
-    if (_mutationInFlight) return;
-    _mutationInFlight = true;
+    if (_mutationInFlight || _isLoggingOut) return;
+    final operation = _mutation = Object();
+    final startEpoch = _sessionEpoch.current;
     state = state.copyWith(
       isSubmitting: true,
       screen: AuthScreen.resetPassword,
@@ -622,6 +975,7 @@ class AuthController extends Notifier<AuthState> {
         );
       }
       await _repository.checkPasswordResetLink(tokenHash: tokenHash);
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isSubmitting: false,
         screen: AuthScreen.resetPassword,
@@ -629,6 +983,7 @@ class AuthController extends Notifier<AuthState> {
         activeResetTokenHash: tokenHash,
       );
     } on KcApiException catch (error) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       final invalid =
           error.code == 'INVALID_CODE' || error.code == 'INVALID_INPUT';
       state = state.copyWith(
@@ -641,6 +996,7 @@ class AuthController extends Notifier<AuthState> {
         errorMessage: error.safeUserMessage,
       );
     } catch (_) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isSubmitting: false,
         screen: AuthScreen.resetPassword,
@@ -649,7 +1005,7 @@ class AuthController extends Notifier<AuthState> {
         errorMessage: 'Tautan belum dapat diperiksa. Coba lagi.',
       );
     } finally {
-      _mutationInFlight = false;
+      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
@@ -662,24 +1018,28 @@ class AuthController extends Notifier<AuthState> {
   Future<void> confirmPasswordReset(String newPassword) async {
     final tokenHash = state.activeResetTokenHash;
     if (_mutationInFlight ||
+        _isLoggingOut ||
         state.resetPasswordViewState != ResetPasswordViewState.valid ||
         tokenHash == null ||
         tokenHash.isEmpty) {
       return;
     }
-    _mutationInFlight = true;
+    final operation = _mutation = Object();
+    final startEpoch = _sessionEpoch.current;
     state = state.copyWith(isSubmitting: true, errorMessage: null);
     try {
       await _repository.confirmPasswordReset(
         tokenHash: tokenHash,
         password: newPassword,
       );
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isSubmitting: false,
         resetPasswordViewState: ResetPasswordViewState.success,
         activeResetTokenHash: null,
       );
     } on KcApiException catch (error) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       final isInvalidToken = error.code == 'INVALID_CODE';
       state = state.copyWith(
         isSubmitting: false,
@@ -690,33 +1050,194 @@ class AuthController extends Notifier<AuthState> {
         errorMessage: error.safeUserMessage,
       );
     } catch (_) {
+      if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
         isSubmitting: false,
         errorMessage: 'Gagal menyimpan password baru. Silakan coba lagi.',
       );
     } finally {
-      _mutationInFlight = false;
+      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
-  /// Logout dan menghapus seluruh token serta cache akun dari memori & storage.
-  Future<void> logout() async {
-    if (_mutationInFlight) return;
-    _mutationInFlight = true;
+  /// Mengakhiri sesi secara terpusat (`B1`, `B2`, `B4`, `K7`).
+  ///
+  /// - Tidak pernah diblokir diam-diam oleh `_mutationInFlight`.
+  /// - Aman terhadap double-tap (mengembalikan future yang sedang berjalan).
+  /// - Mengunci generasi sesi dan mencatat tombstone sebelum operasi jaringan.
+  /// - Best-effort remote revocation dibatasi [totalRemoteBudget].
+  /// - Local session termination & pelaporan kegagalan storage selalu dijalankan.
+  Future<KcLogoutResult> logout({
+    AuthScreen targetScreen = AuthScreen.login,
+    Duration totalRemoteBudget = const Duration(seconds: 5),
+    Future<bool> Function(String token)? beforeRemoteLogout,
+  }) => _terminate(
+    targetScreen: targetScreen,
+    totalRemoteBudget: totalRemoteBudget,
+    beforeRemoteLogout: beforeRemoteLogout,
+  );
+
+  Future<KcLogoutResult> _terminate({
+    required AuthScreen targetScreen,
+    required Duration totalRemoteBudget,
+    String? expiredMessage,
+    Future<bool> Function(String token)? beforeRemoteLogout,
+  }) {
+    final existing = _activeLogoutFuture;
+    if (existing != null) return existing;
+    final completion = Completer<KcLogoutResult>();
+    _activeLogoutFuture = completion.future;
+    completion.complete(
+      _runLogout(
+        targetScreen: targetScreen,
+        totalRemoteBudget: totalRemoteBudget,
+        beforeRemoteLogout: beforeRemoteLogout,
+        expiredMessage: expiredMessage,
+      ).whenComplete(() => _activeLogoutFuture = null),
+    );
+    return completion.future;
+  }
+
+  Future<KcLogoutResult> _runLogout({
+    required AuthScreen targetScreen,
+    required Duration totalRemoteBudget,
+    required String? expiredMessage,
+    Future<bool> Function(String token)? beforeRemoteLogout,
+  }) async {
+    final storage = _storage;
+    final epoch = _sessionEpoch;
+    final platform = ref.read(authPlatformProvider);
+    final repository = _repository;
+    const storageTimeout = Duration(seconds: 3);
+    _previousBearer = null;
+    _mutation = null;
+    // 1. Kunci sesi terhadap aktivitas baru & invalidasi seluruh in-flight lama.
     final accessToken = state.session?.accessToken;
+    _verificationToken = null;
+    _refreshInFlight = null;
+    _refreshInFlightEpoch = -1;
+    _installEpoch = null;
+    epoch.beginTermination();
+
+    if (ref.mounted) {
+      state = state.copyWith(
+        isLoggingOut: true,
+        errorMessage: null,
+        statusMessage: null,
+      );
+    }
+
+    // 2. Tandai logout pending di storage sebelum operasi jaringan (proteksi crash/kill).
+    var pending = false;
     try {
-      if (accessToken != null && accessToken.isNotEmpty) {
-        try {
-          await _repository.logout(accessToken: accessToken);
-        } on KcApiException {
-          // Tetap bersihkan sesi lokal walau server menolak token kadaluwarsa.
+      pending = await storage.markLogoutPending().timeout(storageTimeout);
+    } catch (_) {
+      // Always attempt removal even if recording the crash marker failed.
+    }
+
+    var deviceRevoked = true;
+    var remoteRevoked = true;
+    var clearResult = const KcSessionClearResult(clearedPersistedStorage: true);
+
+    try {
+      // 3. Best-effort remote revocation dengan total batas waktu yang jelas.
+      if (expiredMessage == null &&
+          accessToken != null &&
+          accessToken.isNotEmpty) {
+        final deadline = DateTime.now().add(totalRemoteBudget);
+
+        if (beforeRemoteLogout != null) {
+          final remaining = deadline.difference(DateTime.now());
+          if (remaining > Duration.zero) {
+            try {
+              deviceRevoked = await beforeRemoteLogout(
+                accessToken,
+              ).timeout(remaining);
+            } catch (_) {
+              deviceRevoked = false;
+            }
+          } else {
+            deviceRevoked = false;
+          }
+        }
+
+        final remainingForLogout = deadline.difference(DateTime.now());
+        if (remainingForLogout > Duration.zero) {
+          try {
+            await repository
+                .logout(accessToken: accessToken)
+                .timeout(remainingForLogout);
+            remoteRevoked = true;
+          } catch (_) {
+            remoteRevoked = false;
+          }
+        } else {
+          remoteRevoked = false;
         }
       }
-      await _storage.clear();
-      state = AuthState.initial();
     } finally {
-      _mutationInFlight = false;
+      // 4. Local session termination WAJIB selalu dieksekusi & tidak menelan error storage.
+      try {
+        clearResult = await storage.clearSafely().timeout(storageTimeout);
+      } catch (_) {
+        clearResult = KcSessionClearResult(
+          clearedPersistedStorage: false,
+          pendingCleanupRecorded: pending,
+        );
+      }
+      var pkceCleared = true;
+      try {
+        await platform.clearPendingGooglePkce().timeout(storageTimeout);
+      } catch (_) {
+        pkceCleared = false;
+      }
+
+      String? errorMessage = expiredMessage;
+      String? statusMessage;
+      if (!clearResult.clearedPersistedStorage) {
+        errorMessage =
+            clearResult.errorMessage ??
+            'Sesi lokal telah diakhiri, tetapi penyimpanan aman gagal dibersihkan.';
+      } else if (!pkceCleared) {
+        errorMessage =
+            'Sesi telah diakhiri. Data login Google di penyimpanan aman belum dapat dibersihkan.';
+      } else if (!deviceRevoked && remoteRevoked) {
+        statusMessage =
+            'Kamu telah keluar. Pencabutan perangkat notifikasi belum dapat dipastikan.';
+      } else if (!remoteRevoked) {
+        statusMessage =
+            'Kamu telah keluar dari perangkat ini. Pencabutan sesi pada server belum dapat dipastikan karena gangguan koneksi.';
+      }
+
+      if (ref.mounted) {
+        state = AuthState.initial().copyWith(
+          screen: targetScreen,
+          statusMessage: statusMessage,
+          errorMessage: errorMessage,
+        );
+      }
+      epoch.finishTermination();
     }
+
+    return KcLogoutResult(
+      localSessionTerminated: true,
+      remoteRevocationConfirmed: remoteRevoked,
+      deviceRevocationConfirmed: deviceRevoked,
+      clearResult: clearResult,
+      statusMessage: ref.mounted ? state.statusMessage : null,
+      errorMessage: ref.mounted ? state.errorMessage : null,
+    );
+  }
+
+  /// Mengakhiri sesi lokal secara paksa saat server mencabut sesi (`session_revoked`
+  /// atau `401/ACCOUNT_INACTIVE` saat refresh).
+  Future<void> forceSessionExpired({String? message}) async {
+    await _terminate(
+      targetScreen: AuthScreen.login,
+      totalRemoteBudget: Duration.zero,
+      expiredMessage:
+          message ?? 'Sesi kamu telah berakhir. Silakan masuk kembali.',
+    );
   }
 
   void goToLogin() {
@@ -757,14 +1278,32 @@ class AuthController extends Notifier<AuthState> {
     );
   }
 
-  Future<void> _applyVerifiedSession(AuthSessionDto session) async {
+  Future<void> _applyVerifiedSession(
+    AuthSessionDto session,
+    int expectedEpoch, {
+    bool persist = false,
+  }) async {
     _verificationToken = null;
     final account = session.account;
     final profilePhoto = !account.profileComplete && account.hasPhoto
         ? await _repository.getProfilePhoto(accessToken: session.accessToken)
         : null;
+    if (!ref.mounted || !_sessionEpoch.isValid(expectedEpoch)) return;
+    if (persist) {
+      _installEpoch = expectedEpoch;
+      try {
+        await _storage.write(session.toStoredSession());
+      } finally {
+        if (_installEpoch == expectedEpoch) _installEpoch = null;
+      }
+      if (!ref.mounted || !_sessionEpoch.isValid(expectedEpoch)) return;
+    }
+    _previousBearer = null;
+
     final hasGoogleDefaultPhoto =
         !account.hasPhoto && account.googlePhoto != null;
+
+    _sessionEpoch.beginSession(account.id);
 
     state = AuthState.initial().copyWith(
       registrationFullName:
@@ -800,19 +1339,34 @@ final authPhotoPreviewProvider = Provider<ImageProvider<Object>?>((ref) {
   if (state.profilePhotoBytes != null) {
     return MemoryImage(state.profilePhotoBytes!);
   }
-  final googleUrl = state.account?.googlePhoto;
-  if (state.usingGoogleDefaultPhoto && googleUrl != null) {
-    return NetworkImage(googleUrl.toString());
+  final googlePhoto = state.account?.googlePhoto;
+  if (state.usingGoogleDefaultPhoto && googlePhoto != null) {
+    return NetworkImage(googlePhoto.toString());
   }
   return null;
 });
 
-final savedProfilePhotoProvider = FutureProvider.autoDispose<ImageProvider<Object>?>((ref) async {
-  final saved = ref.watch(authControllerProvider.select((s) => s.profilePhotoBytes));
-  if (saved != null) return MemoryImage(saved);
-  final token = ref.watch(authControllerProvider.select((s) => s.session?.accessToken));
-  final hasPhoto = ref.watch(authControllerProvider.select((s) => s.account?.hasPhoto == true));
-  if (token == null || !hasPhoto) return null;
-  final bytes = await ref.read(authRepositoryProvider).getProfilePhoto(accessToken: token);
-  return bytes == null ? null : MemoryImage(bytes);
-});
+final savedProfilePhotoProvider =
+    FutureProvider.autoDispose<ImageProvider<Object>?>((ref) async {
+      final saved = ref.watch(
+        authControllerProvider.select((s) => s.profilePhotoBytes),
+      );
+      if (saved != null) return MemoryImage(saved);
+      final token = ref.watch(
+        authControllerProvider.select(
+          (s) => s.isLoggingOut ? null : s.session?.accessToken,
+        ),
+      );
+      final hasPhoto = ref.watch(
+        authControllerProvider.select((s) => s.account?.hasPhoto == true),
+      );
+      if (token == null || !hasPhoto) return null;
+      final epoch = ref.read(kcSessionEpochProvider).current;
+      final bytes = await ref
+          .read(authRepositoryProvider)
+          .getProfilePhoto(accessToken: token);
+      if (!ref.mounted || !ref.read(kcSessionEpochProvider).isValid(epoch)) {
+        return null;
+      }
+      return bytes == null ? null : MemoryImage(bytes);
+    });

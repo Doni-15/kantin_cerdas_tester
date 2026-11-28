@@ -141,7 +141,10 @@ class PushNotificationCoordinator {
 
   final LinkedHashSet<String> _handledEventIds = LinkedHashSet<String>();
 
+  int _generation = 0;
+
   void clearDeduplicationCache() {
+    _generation++;
     _handledEventIds.clear();
   }
 
@@ -168,7 +171,14 @@ class PushNotificationCoordinator {
 
     // Jangan pernah percaya payload push sebagai sumber kebenaran status:
     // selalu picu refresh REST otoritatif dari server.
+    final generation = _generation;
     await onAuthoritativeRefresh('push:${dest.eventType.wireValue}');
+
+    if (generation != _generation) {
+      return const PushAuthorizationDecision.rejected(
+        PushRejectionReason.unauthenticated,
+      );
+    }
 
     switch (message.origin) {
       case PushMessageOrigin.foreground:

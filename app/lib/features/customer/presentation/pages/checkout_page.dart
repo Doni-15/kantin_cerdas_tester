@@ -52,7 +52,8 @@ class CheckoutPage extends StatelessWidget {
         blockerMessage: blocker,
         isLoading: checkoutState.isSubmitting,
         isDisabled:
-            checkoutState.isOffline || checkoutState.isRecovering ||
+            checkoutState.isOffline ||
+            checkoutState.isRecovering ||
             checkoutState.isUncertain ||
             checkoutState.requiresPriceConfirmation ||
             !cart.canCheckout,
@@ -108,7 +109,9 @@ class CheckoutPage extends StatelessWidget {
                         label: 'Periksa Hasil Pesanan',
                         loadingLabel: 'Memeriksa...',
                         isLoading: checkoutState.isRecovering,
-                        onPressed: checkoutState.isOffline ? null : onCheckUncertainAttempt,
+                        onPressed: checkoutState.isOffline
+                            ? null
+                            : onCheckUncertainAttempt,
                       ),
                     ],
                   ),

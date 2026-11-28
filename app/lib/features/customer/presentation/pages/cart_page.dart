@@ -121,7 +121,12 @@ class _CartPageState extends State<CartPage> {
       backgroundColor: colors.surface,
       appBar: AppBar(title: const Text('Keranjang')),
       bottomNavigationBar: widget.onRecoverCheckout != null
-          ? SafeArea(child: FilledButton(onPressed: widget.onRecoverCheckout, child: const Text('Periksa Hasil Pesanan')))
+          ? SafeArea(
+              child: FilledButton(
+                onPressed: widget.onRecoverCheckout,
+                child: const Text('Periksa Hasil Pesanan'),
+              ),
+            )
           : cart.isEmpty
           ? null
           : KcCheckoutActionBar(
@@ -149,8 +154,13 @@ class _CartPageState extends State<CartPage> {
       return const KcLoadingState(message: 'Memuat keranjang...');
     }
     if (cart.isEmpty && widget.errorMessage != null) {
-      return KcEmptyState(icon: Icons.cloud_off_outlined, title: 'Keranjang belum dapat dimuat',
-        description: widget.errorMessage, actionLabel: widget.onRetry == null ? null : 'Coba lagi', onAction: widget.onRetry);
+      return KcEmptyState(
+        icon: Icons.cloud_off_outlined,
+        title: 'Keranjang belum dapat dimuat',
+        description: widget.errorMessage,
+        actionLabel: widget.onRetry == null ? null : 'Coba lagi',
+        onAction: widget.onRetry,
+      );
     }
     if (cart.isEmpty) {
       return KcEmptyState(

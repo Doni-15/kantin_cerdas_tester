@@ -149,9 +149,15 @@ class HttpAuthRepository implements AuthRepository {
     return AuthSessionDto.fromJson(_requireMap(data));
   }
 
+  static const Duration _logoutTimeout = Duration(seconds: 4);
+
   @override
   Future<void> logout({required String accessToken}) async {
-    await _client.postJson('/auth/logout', bearerToken: accessToken);
+    await _client.postJson(
+      '/auth/logout',
+      bearerToken: accessToken,
+      timeoutOverride: _logoutTimeout,
+    );
   }
 
   @override

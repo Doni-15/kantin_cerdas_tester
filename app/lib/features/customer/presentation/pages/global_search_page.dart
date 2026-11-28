@@ -49,8 +49,12 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
   void didUpdateWidget(GlobalSearchPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     final query = widget.searchState.query;
-    if (oldWidget.searchState.query != query && _controller.text.trim() != query) {
-      _controller.value = TextEditingValue(text: query, selection: TextSelection.collapsed(offset: query.length));
+    if (oldWidget.searchState.query != query &&
+        _controller.text.trim() != query) {
+      _controller.value = TextEditingValue(
+        text: query,
+        selection: TextSelection.collapsed(offset: query.length),
+      );
     }
   }
 

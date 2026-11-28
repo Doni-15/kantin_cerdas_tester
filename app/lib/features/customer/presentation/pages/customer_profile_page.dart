@@ -1,3 +1,4 @@
+import 'package:kantin_cerdas/shared/widgets/kc_logout_guard.dart';
 import 'package:flutter/material.dart';
 
 import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
@@ -19,6 +20,7 @@ class CustomerProfilePage extends StatelessWidget {
     required this.onOpenSettings,
     required this.onOpenOwnerApplication,
     required this.onLogout,
+    this.isLoggingOut = false,
     this.onEnterOwnerArea,
     this.applicationState,
     this.isLoadingApplication = false,
@@ -32,6 +34,7 @@ class CustomerProfilePage extends StatelessWidget {
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenOwnerApplication;
   final VoidCallback onLogout;
+  final bool isLoggingOut;
   final VoidCallback? onEnterOwnerArea;
   final OwnerApplicationStateDto? applicationState;
   final bool isLoadingApplication;
@@ -65,114 +68,127 @@ class CustomerProfilePage extends StatelessWidget {
       KcAccountRole.admin => 'Admin',
     };
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          KcSpacing.pageHorizontal,
-          KcSpacing.md,
-          KcSpacing.pageHorizontal,
-          KcSpacing.lg * 2,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Profil',
-              style: textTheme.headlineLarge?.copyWith(color: colors.onSurface),
-            ),
-            const SizedBox(height: KcSpacing.md),
+    return KcLogoutGuard(
+      isLoggingOut: isLoggingOut,
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            KcSpacing.pageHorizontal,
+            KcSpacing.md,
+            KcSpacing.pageHorizontal,
+            KcSpacing.lg * 2,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Profil',
+                style: textTheme.headlineLarge?.copyWith(
+                  color: colors.onSurface,
+                ),
+              ),
+              const SizedBox(height: KcSpacing.md),
 
-            // Identitas akun
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(KcSpacing.md),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 28,
-                      backgroundColor: colors.surfaceContainer,
-                      backgroundImage: photoProvider,
-                      child: photoProvider == null
-                          ? Icon(
-                              Icons.person_outline_rounded,
-                              color: colors.onSurfaceVariant,
-                              semanticLabel: 'Avatar profil',
-                            )
-                          : null,
-                    ),
-                    const SizedBox(width: KcSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            account.displayName ??
-                                account.suggestedName ??
-                                'Pengguna',
-                            style: textTheme.titleMedium?.copyWith(
-                              color: colors.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            account.email,
-                            style: textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: KcSpacing.xs),
-                          KcStatusText(
-                            label: roleLabel,
-                            tone: KcStatusTone.info,
-                          ),
-                        ],
+              // Identitas akun
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(KcSpacing.md),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 28,
+                        backgroundColor: colors.surfaceContainer,
+                        backgroundImage: photoProvider,
+                        child: photoProvider == null
+                            ? Icon(
+                                Icons.person_outline_rounded,
+                                color: colors.onSurfaceVariant,
+                                semanticLabel: 'Avatar profil',
+                              )
+                            : null,
                       ),
+                      const SizedBox(width: KcSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              account.displayName ??
+                                  account.suggestedName ??
+                                  'Pengguna',
+                              style: textTheme.titleMedium?.copyWith(
+                                color: colors.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              account.email,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: KcSpacing.xs),
+                            KcStatusText(
+                              label: roleLabel,
+                              tone: KcStatusTone.info,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: KcSpacing.md),
+
+              // Kelompok Akun
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.edit_outlined),
+                      title: const Text('Edit Profil'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: onOpenEditProfile,
+                    ),
+                    const Divider(),
+                    ListTile(
+                      leading: const Icon(Icons.settings_outlined),
+                      title: const Text('Pengaturan'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: onOpenSettings,
                     ),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: KcSpacing.md),
+              const SizedBox(height: KcSpacing.md),
 
-            // Kelompok Akun
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.edit_outlined),
-                    title: const Text('Edit Profil'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: onOpenEditProfile,
-                  ),
-                  const Divider(),
-                  ListTile(
-                    leading: const Icon(Icons.settings_outlined),
-                    title: const Text('Pengaturan'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: onOpenSettings,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: KcSpacing.md),
+              // Kelompok Pemilik Kantin (kontekstual dari role & backend)
+              _buildOwnerSection(colors: colors, textTheme: textTheme),
+              const SizedBox(height: KcSpacing.lg),
 
-            // Kelompok Pemilik Kantin (kontekstual dari role & backend)
-            _buildOwnerSection(colors: colors, textTheme: textTheme),
-            const SizedBox(height: KcSpacing.lg),
-
-            // Keluar dengan konfirmasi
-            ConstrainedBox(
-              constraints: const BoxConstraints(
-                minHeight: KcSizes.minimumTouchTarget,
+              // Keluar dengan konfirmasi
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: KcSizes.minimumTouchTarget,
+                ),
+                child: OutlinedButton.icon(
+                  onPressed: isLoggingOut
+                      ? null
+                      : () => _confirmLogout(context),
+                  icon: isLoggingOut
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.logout_rounded),
+                  label: Text(isLoggingOut ? 'Keluar...' : 'Keluar'),
+                ),
               ),
-              child: OutlinedButton.icon(
-                onPressed: () => _confirmLogout(context),
-                icon: const Icon(Icons.logout_rounded),
-                label: const Text('Keluar'),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -237,7 +253,15 @@ class CustomerProfilePage extends StatelessWidget {
     }
 
     if (applicationError != null) {
-      return Column(children: [Text(applicationError!), TextButton(onPressed: onRetryApplication, child: const Text('Coba lagi'))]);
+      return Column(
+        children: [
+          Text(applicationError!),
+          TextButton(
+            onPressed: onRetryApplication,
+            child: const Text('Coba lagi'),
+          ),
+        ],
+      );
     }
     final latest = applicationState?.latestApplication;
     if (latest == null) {

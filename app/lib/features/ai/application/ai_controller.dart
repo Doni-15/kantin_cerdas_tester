@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
+import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
 import 'package:kantin_cerdas/features/ai/application/ai_state.dart';
 import 'package:kantin_cerdas/features/ai/data/repositories/ai_repository.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
@@ -18,26 +19,40 @@ class AiAssistantController extends Notifier<AiAssistantState> {
   AiAssistantState build() => const AiAssistantState();
 
   AiRepository get _repo => ref.read(aiRepositoryProvider);
+  KcSessionEpoch get _epoch => ref.read(kcSessionEpochProvider);
+
+  bool _isEpochActive(int capturedEpoch) =>
+      ref.mounted && _epoch.isValid(capturedEpoch);
 
   String _nextId(String prefix) => '$prefix-${++_seq}';
 
   /// Memuat status & kuota AI terverifikasi dari `GET /v1/ai/status`.
   Future<void> loadStatus({String? bearerToken}) async {
+    if (_epoch.isTerminating) return;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
+    final capturedEpoch = _epoch.current;
     state = state.copyWith(isLoadingStatus: true, errorMessage: null);
     try {
       final status = await _repo.getStatus(bearerToken: token);
+      if (!_isEpochActive(capturedEpoch)) return;
       state = state.copyWith(
         statusSnapshot: status,
         verifiedQuota: status.quota ?? state.verifiedQuota,
         isLoadingStatus: false,
       );
     } on KcApiException catch (error) {
+      if (!_isEpochActive(capturedEpoch)) return;
       // Jangan pernah mengarang kuota ketika fetch gagal.
       state = state.copyWith(
         isLoadingStatus: false,
         errorMessage: error.safeUserMessage,
+      );
+    } catch (_) {
+      if (!_isEpochActive(capturedEpoch)) return;
+      state = state.copyWith(
+        isLoadingStatus: false,
+        errorMessage: 'Gagal memuat status Food Assistant.',
       );
     }
   }
@@ -50,6 +65,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     int? maxBudget,
     String? bearerToken,
   }) async {
+    if (_epoch.isTerminating) return false;
     final text = rawText.trim();
     if (text.isEmpty || state.isSending) return false;
     final token = bearerToken ?? _readBearer(ref);
@@ -61,6 +77,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
       return false;
     }
 
+    final capturedEpoch = _epoch.current;
     final userMessage = AiChatMessage(
       id: _nextId('user'),
       sender: AiMessageSender.user,
@@ -80,6 +97,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
         message: text,
         maxBudget: maxBudget,
       );
+      if (!_isEpochActive(capturedEpoch)) return false;
       final assistantMessage = AiChatMessage(
         id: _nextId('ai'),
         sender: AiMessageSender.assistant,
@@ -99,11 +117,20 @@ class AiAssistantController extends Notifier<AiAssistantState> {
       );
       return true;
     } on KcApiException catch (error) {
+      if (!_isEpochActive(capturedEpoch)) return false;
       // Hapus bubble user yang belum terkirim agar user bisa kirim ulang tanpa kehilangan teks.
       state = state.copyWith(
         isSending: false,
         messages: state.messages.where((m) => m.id != userMessage.id).toList(),
         errorMessage: error.safeUserMessage,
+      );
+      return false;
+    } catch (_) {
+      if (!_isEpochActive(capturedEpoch)) return false;
+      state = state.copyWith(
+        isSending: false,
+        messages: state.messages.where((m) => m.id != userMessage.id).toList(),
+        errorMessage: 'Gagal memproses pesan Food Assistant. Coba lagi.',
       );
       return false;
     }
@@ -116,11 +143,13 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     int? maxBudget,
     String? bearerToken,
   }) async {
+    if (_epoch.isTerminating) return false;
     final query = rawQuery.trim();
     if (state.isSending) return false;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return false;
 
+    final capturedEpoch = _epoch.current;
     final userMessage = AiChatMessage(
       id: _nextId('user'),
       sender: AiMessageSender.user,
@@ -140,6 +169,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
         query: query,
         maxBudget: maxBudget,
       );
+      if (!_isEpochActive(capturedEpoch)) return false;
       final reply = rec.items.isEmpty
           ? 'Belum ditemukan menu aktif yang cocok di katalog Kantin Cerdas saat ini.'
           : 'Menampilkan ${rec.items.length} rekomendasi langsung dari katalog nyata (mode Catalog Fallback, tanpa mengurangi kuota AI).';
@@ -160,10 +190,19 @@ class AiAssistantController extends Notifier<AiAssistantState> {
       );
       return true;
     } on KcApiException catch (error) {
+      if (!_isEpochActive(capturedEpoch)) return false;
       state = state.copyWith(
         isSending: false,
         messages: state.messages.where((m) => m.id != userMessage.id).toList(),
         errorMessage: error.safeUserMessage,
+      );
+      return false;
+    } catch (_) {
+      if (!_isEpochActive(capturedEpoch)) return false;
+      state = state.copyWith(
+        isSending: false,
+        messages: state.messages.where((m) => m.id != userMessage.id).toList(),
+        errorMessage: 'Gagal mencari rekomendasi katalog. Coba lagi.',
       );
       return false;
     }

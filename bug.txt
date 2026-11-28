@@ -1,0 +1,208 @@
+======================================================================
+KANTIN CERDAS — CATATAN TEMUAN PENGUJIAN APLIKASI
+======================================================================
+Tanggal       : 27 November 2026
+Lingkungan    : Production (Railway)
+Backend       : Dart Shelf API v1.0.0
+Database/Auth : Supabase Cloud
+Jenis uji     : Pengujian fungsional dan pengalaman pengguna secara manual
+Status        : Temuan awal; akar penyebab belum diaudit
+
+RINGKASAN
+----------------------------------------------------------------------
+Backend berhasil berjalan di Railway dan menerima request aplikasi.
+Registrasi mendapatkan HTTP 202; login, pembaruan profil, katalog,
+keranjang, pesanan, dan beberapa endpoint lain mendapatkan HTTP 200.
+Namun, ditemukan masalah logout, pemuatan data berulang, dan pengalaman
+loading yang perlu diperbaiki. Respons HTTP 200 saja tidak membuktikan
+seluruh alur UI atau fungsi bisnis telah berjalan dengan benar.
+
+01. PEMUATAN DATA PENGGUNA DAN REQUEST API BERULANG
+----------------------------------------------------------------------
+Jenis      : Performance / efisiensi jaringan
+Prioritas  : Tinggi (usulan)
+
+Temuan:
+- Saat berpindah tab atau halaman, misalnya Profil ke Beranda, aplikasi
+  terlihat memuat kembali informasi pengguna, termasuk foto profil.
+- Pengguna harus menunggu lagi untuk data yang sebelumnya sudah dimuat.
+- Log menunjukkan request berulang ke sejumlah endpoint, termasuk
+  auth/me, foto profil, katalog, keranjang, pesanan, dan owner-application.
+- Khusus endpoint pesanan, terdapat tiga pasangan request yang tercatat
+  hampir bersamaan. Perlu diperiksa apakah pemanggilan ganda tidak perlu.
+
+Bukti log (UTC, 27 November 2026):
+  15:21:05.171 GET /v1/auth/me                  [200] 2239ms
+  15:25:25.195 GET /v1/auth/me                  [200] 1283ms
+  15:27:49.360 GET /v1/auth/me                  [200] 1220ms
+  15:25:29.916 GET /v1/auth/profile/photo       [200] 2210ms
+  15:28:56.223 GET /v1/auth/profile/photo       [200] 1533ms
+  15:21:16.143 GET /v1/customer/orders          [200] 3450ms
+  15:21:16.144 GET /v1/customer/orders          [200] 4055ms
+  15:27:13.304 GET /v1/customer/orders          [200] 2403ms
+  15:27:13.307 GET /v1/customer/orders          [200] 2458ms
+  15:28:36.544 GET /v1/customer/orders          [200] 2079ms
+  15:28:36.553 GET /v1/customer/orders          [200] 1962ms
+
+Dampak:
+- Loading berulang dan pengalaman navigasi yang kurang responsif.
+- Potensi tambahan trafik, penggunaan kuota internet, dan beban backend.
+
+Usulan perbaikan:
+- Pertahankan state data yang telah dimuat ketika pengguna berpindah tab.
+- Gunakan cache memori dan, jika diperlukan, penyimpanan lokal untuk data
+  yang sesuai, seperti profil dan foto profil, dengan isolasi per akun.
+- Tampilkan data cache terlebih dahulu; refresh ketika data kedaluwarsa,
+  pengguna meminta refresh, atau terjadi perubahan data yang relevan.
+- Audit pemanggilan API ganda dan terapkan deduplikasi request jika perlu.
+- Untuk keranjang, pesanan, dan data transaksi, tetap sinkronkan dengan
+  server sesuai kebutuhan; cache tidak boleh menjadi sumber kebenaran.
+- Foto profil harus tetap mengikuti aturan akses private media; cache
+  tidak berarti mengubah bucket menjadi public.
+
+Kriteria penerimaan:
+- Navigasi antar-tab tidak selalu memicu request baru untuk data yang
+  masih valid, dan foto profil tidak loading ulang tanpa alasan.
+- Tidak terdapat request ganda yang tidak diperlukan untuk data sama.
+- Perubahan profil dan data transaksi tetap tersinkronisasi dengan benar.
+
+02. LOGOUT TIDAK BERFUNGSI
+----------------------------------------------------------------------
+Jenis      : Functional bug / session management
+Prioritas  : Kritis (usulan)
+
+Langkah reproduksi:
+1. Login sebagai pengguna.
+2. Buka halaman Profil dan tekan tombol logout/keluar.
+3. Pada dialog konfirmasi "Keluar dari akun?", pilih "Keluar".
+
+Hasil aktual:
+Tidak terjadi apa-apa setelah konfirmasi. Pengguna tidak keluar dari
+akun sebagaimana diharapkan.
+
+Hasil yang diharapkan:
+Pengguna berhasil keluar, sesi ditangani sesuai kontrak autentikasi,
+dan aplikasi kembali ke halaman login tanpa menyisakan akses ke halaman
+atau data pribadi akun sebelumnya.
+
+Bukti:
+Tidak terlihat request logout dalam potongan log Railway yang diberikan.
+Hal ini belum membuktikan apakah masalah terjadi di UI, state management,
+mekanisme logout lokal, gateway autentikasi, atau bagian lain.
+
+Usulan perbaikan:
+- Audit alur konfirmasi logout, handler tombol, auth state, dan navigasi.
+- Periksa apakah operasi logout yang seharusnya berjalan benar dipanggil.
+- Tangani kegagalan secara eksplisit; hindari tombol yang gagal diam-diam.
+- Hentikan stream/subscription milik sesi tersebut dan bersihkan token,
+  state serta cache pribadi sesuai kebijakan sesi dan keamanan aplikasi.
+- Uji logout normal, kegagalan jaringan, serta login dengan akun berbeda.
+
+Kriteria penerimaan:
+- Setelah konfirmasi logout, aplikasi keluar dari sesi dan menuju login.
+- Halaman terlindungi tidak dapat diakses kembali tanpa autentikasi.
+- Data/cache akun sebelumnya tidak terlihat oleh akun lain.
+- Jika terjadi kegagalan, pengguna mendapat umpan balik yang jelas.
+
+03. RIWAYAT CHATBOT AI DIMUAT BERULANG
+----------------------------------------------------------------------
+Jenis      : Performance / persistence / user experience
+Prioritas  : Tinggi (usulan)
+
+Temuan:
+Riwayat percakapan chatbot terlihat dimuat ulang setiap kali pengguna
+kembali ke fitur chatbot. Pengguna harus menunggu untuk mengakses kembali
+percakapan yang sudah pernah ditampilkan.
+
+Bukti log pendukung (UTC):
+  15:21:21.373 GET  /v1/ai/status           [200] 3069ms
+  15:21:31.052 POST /v1/ai/chat             [200] 3702ms
+  15:27:07.323 GET  /v1/ai/status           [200] 1651ms
+  15:27:08.940 POST /v1/ai/chat             [200] 1822ms
+  15:28:43.216 GET  /v1/ai/status           [200] 1575ms
+  15:28:49.464 GET  /v1/ai/recommendations  [200] 1534ms
+
+Catatan: Log ini membuktikan aktivitas endpoint AI, tetapi tidak memuat
+endpoint khusus pengambilan riwayat chat. Pemuatan ulang riwayat adalah
+hasil observasi UI; mekanisme aktual perlu diperiksa pada kode Flutter.
+Respons HTTP 200 juga tidak membuktikan Gemini telah diaktifkan.
+
+Usulan perbaikan:
+- Pertahankan state percakapan saat berpindah halaman.
+- Evaluasi penyimpanan lokal riwayat per akun jika diperlukan untuk
+  mempertahankan percakapan setelah aplikasi ditutup, sesuai kebijakan
+  privasi, retensi data, dan arsitektur yang telah disepakati.
+- Hindari mengambil ulang seluruh riwayat jika data masih valid, serta
+  hindari pengiriman ulang pesan/permintaan AI akibat rebuild halaman.
+- Pastikan sesi dan riwayat percakapan tidak tercampur antar-akun.
+
+Kriteria penerimaan:
+- Percakapan yang sebelumnya dimuat dapat ditampilkan kembali tanpa
+  loading ulang yang tidak diperlukan.
+- Pesan baru tetap diproses normal dan tidak terkirim ganda.
+- Data percakapan tidak bocor ke akun lain.
+
+04. KEBUTUHAN SPLASH SCREEN / INITIAL LOADING SCREEN
+----------------------------------------------------------------------
+Jenis      : UX enhancement / application initialization
+Prioritas  : Menengah (usulan)
+
+Temuan:
+Aplikasi menampilkan beberapa proses loading saat pengguna membuka
+halaman. Dibutuhkan layar pemuatan awal khusus agar data penting siap
+sebelum pengguna memasuki halaman utama.
+
+Usulan perbaikan:
+- Sediakan splash/loading screen untuk proses inisialisasi aplikasi dan
+  pemuatan data awal setelah sesi pengguna diketahui atau setelah login.
+- Periksa sesi, muat cache yang valid, lalu ambil data penting sesuai
+  role pengguna dan kebutuhan halaman utama.
+- Jalankan pemuatan data independen secara paralel jika aman.
+- Data non-kritis, riwayat panjang, atau media berukuran besar dapat
+  dimuat secara bertahap agar splash screen tidak terlalu lama.
+- Sediakan indikator loading dan penanganan error/timeout/retry; jangan
+  memblokir aplikasi tanpa batas jika salah satu request gagal.
+- Jangan menggunakan splash screen sebagai pengganti perbaikan cache
+  dan pemanggilan API berulang pada temuan 01 dan 03.
+
+Kriteria penerimaan:
+- Halaman utama siap digunakan setelah data awal yang penting tersedia.
+- Perpindahan halaman berikutnya tidak memicu loading penuh tanpa alasan.
+- Kegagalan koneksi saat inisialisasi dapat ditangani dengan jelas.
+
+CATATAN PENGUJIAN BACKEND
+----------------------------------------------------------------------
+Startup log:
+  Kantin Cerdas API started successfully.
+  Environment : production
+  Version     : 1.0.0
+  Bind address: 0.0.0.0
+  Port        : 8080
+  API Prefix  : /v1
+  Health path : /v1/health
+
+Potongan log berisi 36 request (35 HTTP 200 dan 1 HTTP 202), dengan
+waktu tercatat sekitar 1,22–4,214 detik per request. Endpoint pesanan
+tercatat 6 kali dalam 3 pasangan yang berjarak sekitar 1–9 milidetik.
+Tidak ada HTTP 4xx/5xx yang terlihat dalam potongan log tersebut.
+Angka tersebut hanya menggambarkan sesi uji ini, bukan benchmark atau
+kesimpulan tentang performa produksi secara umum. Durasi log backend
+juga tidak otomatis sama dengan total waktu loading yang dirasakan UI.
+
+RENCANA TINDAK LANJUT (USULAN)
+----------------------------------------------------------------------
+[ ] Audit dan perbaiki logout.
+[ ] Audit lifecycle halaman, state management, dan sumber request ganda.
+[ ] Evaluasi caching profil, foto profil, dan data lain yang sesuai.
+[ ] Evaluasi persistence/state riwayat chatbot.
+[ ] Rancang initial loading screen dan daftar data awal yang diperlukan.
+[ ] Uji regresi, isolasi akun, dan bandingkan jumlah request sebelum/sesudah.
+
+BATASAN
+----------------------------------------------------------------------
+Catatan ini berdasarkan observasi pengguna dan potongan log Railway.
+Belum dilakukan pemeriksaan kode sumber, pengukuran trafik/biaya aktual,
+atau verifikasi akar penyebab. Prioritas dan teknik perbaikan merupakan
+usulan, bukan keputusan arsitektur final. Tidak ada perubahan kode atau
+konfigurasi yang dilakukan dalam penyusunan catatan ini.
+======================================================================

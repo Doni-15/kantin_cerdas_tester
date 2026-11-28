@@ -31,86 +31,112 @@ class AuthFlowPage extends ConsumerWidget {
       );
     }
 
-    return switch (state.screen) {
-      AuthScreen.login => LoginPage(
-        isLoading: state.isSubmitting,
-        isGoogleLoading: state.isGoogleSubmitting,
-        errorMessage: state.errorMessage,
-        onSubmit: (email, password) =>
-            controller.login(email: email, password: password),
-        onGooglePressed: controller.startGoogleLogin,
-        onForgotPasswordPressed: controller.goToForgotPassword,
-        onRegisterPressed: controller.goToRegisterStep1,
-      ),
-      AuthScreen.registerStep1 => RegisterStep1Page(
-        initialFullName: state.registrationFullName,
-        initialEmail: state.registrationEmail,
-        isLoading: state.isSubmitting,
-        isGoogleLoading: state.isGoogleSubmitting,
-        errorMessage: state.errorMessage,
-        onBackPressed: controller.goToLogin,
-        onContinue: (fullName, email, password) => controller.registerWithEmail(
-          fullName: fullName,
-          email: email,
-          password: password,
+    final busy =
+        state.isLoggingOut ||
+        state.isSubmitting ||
+        state.isGoogleSubmitting ||
+        state.isPickingPhoto ||
+        state.isUploadingPhoto ||
+        state.isCheckingVerification ||
+        state.isResendingVerification;
+    return PopScope(
+      canPop:
+          !busy &&
+          (state.screen == AuthScreen.login ||
+              state.screen == AuthScreen.authenticated),
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || busy) return;
+        if (state.screen == AuthScreen.registerStep2) {
+          controller.goBackFromRegisterStep2();
+        } else if (state.screen != AuthScreen.login &&
+            state.screen != AuthScreen.authenticated) {
+          controller.goToLogin();
+        }
+      },
+      child: switch (state.screen) {
+        AuthScreen.login => LoginPage(
+          isLoading: state.isSubmitting,
+          isGoogleLoading: state.isGoogleSubmitting,
+          errorMessage: state.errorMessage,
+          onSubmit: (email, password) =>
+              controller.login(email: email, password: password),
+          onGooglePressed: controller.startGoogleLogin,
+          onForgotPasswordPressed: controller.goToForgotPassword,
+          onRegisterPressed: controller.goToRegisterStep1,
         ),
-        onGooglePressed: controller.startGoogleLogin,
-        onLoginPressed: controller.goToLogin,
-      ),
-      AuthScreen.registerStep2 => RegisterStep2Page(
-        photoProvider: ref.watch(authPhotoPreviewProvider),
-        isGooglePhoto: state.usingGoogleDefaultPhoto,
-        isLoading: state.isUploadingPhoto,
-        isPickingPhoto: state.isPickingPhoto,
-        errorMessage: state.errorMessage,
-        onBackPressed: controller.goBackFromRegisterStep2,
-        onPickPhotoPressed: controller.pickProfilePhoto,
-        onCompletePressed: controller.completeProfileSetup,
-      ),
-      AuthScreen.verifyEmail => VerifyEmailPage(
-        email: state.pendingVerificationEmail ?? state.registrationEmail ?? '',
-        isChecking: state.isCheckingVerification,
-        isResending: state.isResendingVerification,
-        statusMessage: state.statusMessage,
-        errorMessage: state.errorMessage,
-        onBackPressed: controller.goToLogin,
-        onCheckVerifiedPressed: controller.checkEmailVerificationStatus,
-        onResendPressed:
-            (state.pendingVerificationEmail ?? state.registrationEmail) == null
-            ? null
-            : controller.resendVerificationEmail,
-        onBackToLoginPressed: controller.goToLogin,
-      ),
-      AuthScreen.forgotPassword => ForgotPasswordPage(
-        isLoading: state.isSubmitting,
-        isSubmitted: state.forgotPasswordSubmitted,
-        errorMessage: state.errorMessage,
-        onBackPressed: controller.goToLogin,
-        onSubmit: controller.requestPasswordReset,
-        onBackToLoginPressed: controller.goToLogin,
-      ),
-      AuthScreen.resetPassword => ResetPasswordPage(
-        viewState: state.resetPasswordViewState,
-        isLoading: state.isSubmitting,
-        errorMessage: state.errorMessage,
-        onBackPressed: controller.goToLogin,
-        onSubmit: controller.confirmPasswordReset,
-        onRetryCheck: controller.retryPasswordResetLink,
-        onRequestNewLinkPressed: controller.goToForgotPassword,
-        onBackToLoginPressed: controller.goToLogin,
-      ),
-      AuthScreen.authenticated =>
-        state.account != null && authenticatedBuilder != null
-            ? authenticatedBuilder!(context, state.account!)
-            : Scaffold(
-                body: KcEmptyState(
-                  icon: Icons.verified_user_outlined,
-                  title: 'Sesi aktif (${state.account?.role.name ?? '-'})',
-                  description: state.account?.email,
-                  actionLabel: 'Keluar',
-                  onAction: controller.logout,
-                ),
+        AuthScreen.registerStep1 => RegisterStep1Page(
+          initialFullName: state.registrationFullName,
+          initialEmail: state.registrationEmail,
+          isLoading: state.isSubmitting,
+          isGoogleLoading: state.isGoogleSubmitting,
+          errorMessage: state.errorMessage,
+          onBackPressed: controller.goToLogin,
+          onContinue: (fullName, email, password) =>
+              controller.registerWithEmail(
+                fullName: fullName,
+                email: email,
+                password: password,
               ),
-    };
+          onGooglePressed: controller.startGoogleLogin,
+          onLoginPressed: controller.goToLogin,
+        ),
+        AuthScreen.registerStep2 => RegisterStep2Page(
+          photoProvider: ref.watch(authPhotoPreviewProvider),
+          isGooglePhoto: state.usingGoogleDefaultPhoto,
+          isLoading: state.isUploadingPhoto,
+          isPickingPhoto: state.isPickingPhoto,
+          errorMessage: state.errorMessage,
+          onBackPressed: controller.goBackFromRegisterStep2,
+          onPickPhotoPressed: controller.pickProfilePhoto,
+          onCompletePressed: controller.completeProfileSetup,
+        ),
+        AuthScreen.verifyEmail => VerifyEmailPage(
+          email:
+              state.pendingVerificationEmail ?? state.registrationEmail ?? '',
+          isChecking: state.isCheckingVerification,
+          isResending: state.isResendingVerification,
+          statusMessage: state.statusMessage,
+          errorMessage: state.errorMessage,
+          onBackPressed: controller.goToLogin,
+          onCheckVerifiedPressed: controller.checkEmailVerificationStatus,
+          onResendPressed:
+              (state.pendingVerificationEmail ?? state.registrationEmail) ==
+                  null
+              ? null
+              : controller.resendVerificationEmail,
+          onBackToLoginPressed: controller.goToLogin,
+        ),
+        AuthScreen.forgotPassword => ForgotPasswordPage(
+          isLoading: state.isSubmitting,
+          isSubmitted: state.forgotPasswordSubmitted,
+          errorMessage: state.errorMessage,
+          onBackPressed: controller.goToLogin,
+          onSubmit: controller.requestPasswordReset,
+          onBackToLoginPressed: controller.goToLogin,
+        ),
+        AuthScreen.resetPassword => ResetPasswordPage(
+          viewState: state.resetPasswordViewState,
+          isLoading: state.isSubmitting,
+          errorMessage: state.errorMessage,
+          onBackPressed: controller.goToLogin,
+          onSubmit: controller.confirmPasswordReset,
+          onRetryCheck: controller.retryPasswordResetLink,
+          onRequestNewLinkPressed: controller.goToForgotPassword,
+          onBackToLoginPressed: controller.goToLogin,
+        ),
+        AuthScreen.authenticated =>
+          state.account != null && authenticatedBuilder != null
+              ? authenticatedBuilder!(context, state.account!)
+              : Scaffold(
+                  body: KcEmptyState(
+                    icon: Icons.verified_user_outlined,
+                    title: 'Sesi aktif (${state.account?.role.name ?? '-'})',
+                    description: state.account?.email,
+                    actionLabel: 'Keluar',
+                    onAction: controller.logout,
+                  ),
+                ),
+      },
+    );
   }
 }

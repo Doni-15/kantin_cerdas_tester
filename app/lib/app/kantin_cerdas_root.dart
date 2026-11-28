@@ -10,6 +10,7 @@ import 'package:kantin_cerdas/core/config/app_config.dart';
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
 import 'package:kantin_cerdas/core/router/kc_app_router.dart';
 import 'package:kantin_cerdas/core/router/kc_role_router.dart';
+import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
 import 'package:kantin_cerdas/features/admin/application/admin_controllers.dart';
 import 'package:kantin_cerdas/features/admin/application/admin_state.dart';
 import 'package:kantin_cerdas/features/admin/data/repositories/admin_repository.dart';
@@ -71,9 +72,11 @@ class KantinCerdasRoot extends ConsumerStatefulWidget {
   final String deviceId;
   final Widget child;
 
-  static Widget roleHome(BuildContext context, KcWorkspaceArea area, int tab) => context
-      .findAncestorStateOfType<_KantinCerdasRootState>()!
-      ._roleHome(area, tab);
+  static Widget roleHome(BuildContext context, KcWorkspaceArea area, int tab) =>
+      context.findAncestorStateOfType<_KantinCerdasRootState>()!._roleHome(
+        area,
+        tab,
+      );
 
   @override
   ConsumerState<KantinCerdasRoot> createState() => _KantinCerdasRootState();
@@ -85,7 +88,13 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
   PushNotificationCoordinator? _pushCoordinator;
   StreamSubscription<void>? _authLinkSubscription;
   String? _syncedUserId;
+  KcAccountRole? _syncedRole;
+  int? _syncedEpoch;
+  Future<bool> _deviceCleanup = Future.value(true);
+  String? _syncedAccessToken;
   bool _initialPushChecked = false;
+  Future<void>? _logoutInFlight;
+  Completer<void>? _logoutMarker;
 
   @override
   void initState() {
@@ -114,6 +123,7 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
   void _attachPushStreams() {
     final pushClient = ref.read(pushMessagingClientProvider);
     _foregroundSub = pushClient.onForegroundMessage.listen((message) {
+      if (!mounted || ref.read(authControllerProvider).isLoggingOut) return;
       unawaited(
         _pushCoordinator?.handleIncoming(
           message: message,
@@ -122,6 +132,7 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
       );
     });
     _openedAppSub = pushClient.onMessageOpenedApp.listen((message) {
+      if (!mounted || ref.read(authControllerProvider).isLoggingOut) return;
       unawaited(
         _pushCoordinator?.handleIncoming(
           message: message,
@@ -179,7 +190,9 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
   Future<void> _handleAuthoritativeRefresh(String reason) async {
     final auth = ref.read(authControllerProvider);
     final account = auth.account;
-    if (account == null || !account.profileComplete) return;
+    if (auth.isLoggingOut || account == null || !account.profileComplete) {
+      return;
+    }
 
     if (account.role == KcAccountRole.customer ||
         account.role == KcAccountRole.owner) {
@@ -202,6 +215,8 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
     AuthorizedPushDestination destination,
   ) {
     if (!mounted) return;
+    final epoch = ref.read(kcSessionEpochProvider);
+    final generation = epoch.current;
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
     messenger
@@ -217,7 +232,11 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
           ),
           action: SnackBarAction(
             label: 'Lihat',
-            onPressed: () => _navigateToPushDestination(destination),
+            onPressed: () {
+              if (epoch.isValid(generation)) {
+                _navigateToPushDestination(destination);
+              }
+            },
           ),
         ),
       );
@@ -229,9 +248,12 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
       case PushDestinationRoute.customerOrderDetail:
         _pushCustomerOrderDetailById(destination.orderId);
       case PushDestinationRoute.ownerOrderDetail:
+        final epoch = ref.read(kcSessionEpochProvider);
+        final generation = epoch.current;
         ref.read(kcOwnerInCustomerModeProvider.notifier).enterOwnerMode();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted &&
+              epoch.isValid(generation) &&
               ref.read(authControllerProvider).verifiedRole ==
                   KcAccountRole.owner) {
             _pushOwnerOrderDetailById(destination.orderId);
@@ -247,23 +269,55 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
         next.screen == AuthScreen.authenticated &&
         session != null &&
         account != null &&
-        account.profileComplete;
+        account.profileComplete &&
+        !next.isLoggingOut;
 
+    final epoch = ref.read(kcSessionEpochProvider);
+    final scopeChanged =
+        _syncedUserId != null &&
+        (!isAuth ||
+            _syncedUserId != account.id ||
+            _syncedRole != account.role ||
+            _syncedEpoch != epoch.current);
+    if (scopeChanged) {
+      _deviceCleanup = ref
+          .read(realtimeOrderSyncControllerProvider.notifier)
+          .cleanupOnLogout(
+            bearerToken: _syncedAccessToken,
+            afterMarker: _logoutMarker?.future,
+          );
+      if (isAuth) {
+        for (final key in ref.read(roleNavigatorKeysProvider).values) {
+          key.currentState?.popUntil((route) => route.isFirst);
+        }
+      }
+      _resetAllSessionScopedState();
+    }
     if (!isAuth) {
-      if (_syncedUserId != null) {
-        _syncedUserId = null;
-        _initialPushChecked = false;
-        _pushCoordinator?.clearDeduplicationCache();
+      if (!next.isLoggingOut &&
+          next.account == null &&
+          ref.read(kcOwnerInCustomerModeProvider)) {
         ref.read(kcOwnerInCustomerModeProvider.notifier).reset();
-        await ref
-            .read(realtimeOrderSyncControllerProvider.notifier)
-            .cleanupOnLogout();
       }
       return;
     }
 
-    if (_syncedUserId == account.id) return;
+    if (_syncedUserId == account.id && _syncedRole == account.role) {
+      // Sinkronkan access token baru hasil runtime refresh ke realtime controller.
+      if (_syncedAccessToken != session.accessToken) {
+        _syncedAccessToken = session.accessToken;
+        ref
+            .read(realtimeOrderSyncControllerProvider.notifier)
+            .updateBearerToken(session.accessToken);
+      }
+      return;
+    }
+
+    final generation = epoch.current;
+    _syncedEpoch = generation;
+    _syncedRole = account.role;
     _syncedUserId = account.id;
+    _syncedAccessToken = session.accessToken;
 
     // Muat data awal sesuai role otoritatif backend.
     switch (account.role) {
@@ -287,20 +341,30 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
 
     // Admin dikecualikan dari realtime/push (ADMIN-005).
     if (account.role != KcAccountRole.admin) {
+      await _deviceCleanup;
+      if (!mounted || !epoch.isValid(generation)) return;
+      final activeSession = ref.read(authControllerProvider).session;
+      if (activeSession == null) return;
       await ref
           .read(realtimeOrderSyncControllerProvider.notifier)
           .startForSession(
-            session: session,
+            session: activeSession,
             deviceId: widget.deviceId,
             onAuthoritativeRefresh: _handleAuthoritativeRefresh,
+            onSessionRevoked: (_) => unawaited(_handleServerSessionRevoked()),
           );
 
-      if (!_initialPushChecked) {
+      if (!_initialPushChecked &&
+          mounted &&
+          epoch.isValid(generation) &&
+          ref.read(authControllerProvider).isAuthenticated) {
         _initialPushChecked = true;
         final initialMsg = await ref
             .read(pushMessagingClientProvider)
-            .getInitialMessage();
-        if (initialMsg != null && mounted) {
+            .getInitialMessage()
+            .timeout(const Duration(seconds: 5))
+            .catchError((Object _) => null);
+        if (initialMsg != null && mounted && epoch.isValid(generation)) {
           await _pushCoordinator?.handleIncoming(
             message: initialMsg,
             account: account,
@@ -310,15 +374,87 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
     }
   }
 
-  Future<void> _performFullLogout() async {
-    final token = ref.read(authControllerProvider).session?.accessToken;
-    await ref
-        .read(realtimeOrderSyncControllerProvider.notifier)
-        .cleanupOnLogout(bearerToken: token);
-    ref.read(kcOwnerInCustomerModeProvider.notifier).reset();
-    _pushCoordinator?.clearDeduplicationCache();
+  Future<void> _handleServerSessionRevoked() async {
+    if (_logoutInFlight != null) return;
+    await ref.read(authControllerProvider.notifier).forceSessionExpired();
+  }
+
+  /// Membersihkan seluruh state & cache berbasis sesi SETELAH `AuthState`
+  /// berubah menjadi unauthenticated agar tidak memicu fetch dengan sesi lama.
+  void _resetAllSessionScopedState() {
     _syncedUserId = null;
-    await ref.read(authControllerProvider.notifier).logout();
+    _syncedRole = null;
+    _syncedEpoch = null;
+    _syncedAccessToken = null;
+    _initialPushChecked = false;
+    _pushCoordinator?.clearDeduplicationCache();
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+    if (!ref.read(authControllerProvider).isLoggingOut) {
+      ref.read(kcOwnerInCustomerModeProvider.notifier).reset();
+    }
+
+    // Invalidasi seluruh 15 domain NotifierProvider (Customer, Owner, Admin, AI).
+    ref.invalidate(customerHomeControllerProvider);
+    ref.invalidate(customerCartControllerProvider);
+    ref.invalidate(customerCheckoutControllerProvider);
+    ref.invalidate(customerSearchControllerProvider);
+    ref.invalidate(customerOrdersControllerProvider);
+    ref.invalidate(customerOwnerApplicationControllerProvider);
+    ref.invalidate(ownerDashboardControllerProvider);
+    ref.invalidate(ownerCategoriesControllerProvider);
+    ref.invalidate(ownerMenusControllerProvider);
+    ref.invalidate(ownerOrdersControllerProvider);
+    ref.invalidate(adminDashboardControllerProvider);
+    ref.invalidate(adminApplicationsControllerProvider);
+    ref.invalidate(adminUsersControllerProvider);
+    ref.invalidate(adminStallsControllerProvider);
+    ref.invalidate(aiAssistantControllerProvider);
+
+    // Invalidasi provider media & bersihkan cache gambar Flutter (live + decoded).
+    ref.invalidate(savedProfilePhotoProvider);
+    ref.invalidate(customerPhotoProvider);
+    PaintingBinding.instance.imageCache.clear();
+    PaintingBinding.instance.imageCache.clearLiveImages();
+  }
+
+  Future<void> _performFullLogout({
+    AuthScreen targetScreen = AuthScreen.login,
+  }) {
+    final existing = _logoutInFlight;
+    if (existing != null) {
+      return existing;
+    }
+
+    final completion = Completer<void>();
+    _logoutInFlight = completion.future;
+    completion.complete(_executeFullLogout(targetScreen: targetScreen));
+    return completion.future;
+  }
+
+  Future<void> _executeFullLogout({required AuthScreen targetScreen}) async {
+    final marker = _logoutMarker = Completer<void>();
+    try {
+      final result = await ref
+          .read(authControllerProvider.notifier)
+          .logout(
+            targetScreen: targetScreen,
+            beforeRemoteLogout: (_) {
+              marker.complete();
+              return _deviceCleanup;
+            },
+          );
+      final statusMsg = result.statusMessage;
+      if (mounted && statusMsg != null && statusMsg.isNotEmpty) {
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        messenger
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(statusMsg)));
+      }
+    } finally {
+      if (!marker.isCompleted) marker.complete();
+      _logoutMarker = null;
+      _logoutInFlight = null;
+    }
   }
 
   String get _bearer =>
@@ -361,11 +497,22 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
               final cartState = ref.watch(customerCartControllerProvider);
               return StallDetailPage(
                 detail: detail,
-                stallPhotoProvider: detail.stall.hasPhoto ? ref.watch(customerPhotoProvider((id: detail.stall.id, stall: true))).asData?.value : null,
+                stallPhotoProvider: detail.stall.hasPhoto
+                    ? ref
+                          .watch(
+                            customerPhotoProvider((
+                              id: detail.stall.id,
+                              stall: true,
+                            )),
+                          )
+                          .asData
+                          ?.value
+                    : null,
                 cartItemCount: cartState.cart.itemCount,
                 onOpenCart: _pushCart,
                 onOpenMenu: (menu) => _pushMenuDetailById(menu.id),
-                onAddMenu: (menu) => _addCustomerItem(ctx, menu.id, 1, null, false),
+                onAddMenu: (menu) =>
+                    _addCustomerItem(ctx, menu.id, 1, null, false),
                 onRetry: reload,
               );
             },
@@ -388,16 +535,28 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
               final cartState = ref.watch(customerCartControllerProvider);
               return MenuDetailPage(
                 detail: detail,
-                photoProvider: detail.menu.hasPhoto ? ref.watch(customerPhotoProvider((id: menuId, stall: false))).asData?.value : null,
+                photoProvider: detail.menu.hasPhoto
+                    ? ref
+                          .watch(
+                            customerPhotoProvider((id: menuId, stall: false)),
+                          )
+                          .asData
+                          ?.value
+                    : null,
                 currentCartStallId: cartState.cart.stall?.id,
                 currentCartStallName: cartState.cart.stall?.name,
                 cartItemCount: cartState.cart.itemCount,
                 isSubmitting: cartState.isMutating,
                 onOpenCart: _pushCart,
                 onAddToCart: (qty, note, replace) async {
-                  final added = await _addCustomerItem(innerCtx, menuId, qty, note, replace);
+                  final added = await _addCustomerItem(
+                    innerCtx,
+                    menuId,
+                    qty,
+                    note,
+                    replace,
+                  );
                   if (added && innerCtx.mounted) Navigator.of(innerCtx).pop();
-
                 },
               );
             },
@@ -407,27 +566,47 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
     );
   }
 
-  Future<bool> _addCustomerItem(BuildContext context, String menuId, int qty, String? note, bool replace) async {
+  Future<bool> _addCustomerItem(
+    BuildContext context,
+    String menuId,
+    int qty,
+    String? note,
+    bool replace,
+  ) async {
     final cart = ref.read(customerCartControllerProvider.notifier);
-    Future<CartAddOutcome> add(bool confirmed) =>
-        cart.addItem(menuItemId: menuId, quantity: qty, itemNote: note, replaceStall: confirmed);
+    Future<CartAddOutcome> add(bool confirmed) => cart.addItem(
+      menuItemId: menuId,
+      quantity: qty,
+      itemNote: note,
+      replaceStall: confirmed,
+    );
     var result = await add(replace);
     if (!context.mounted) return false;
-    if (result.status == CartAddStatus.requiresReplaceConfirmation && !replace) {
-      final confirmed = await KcConfirmSheet.show(context, title: 'Ganti isi keranjang?',
-        description: 'Keranjang berisi menu dari kantin lain. Ganti dengan menu yang dipilih?',
-        confirmLabel: 'Ganti Keranjang', isDestructive: true);
+    if (result.status == CartAddStatus.requiresReplaceConfirmation &&
+        !replace) {
+      final confirmed = await KcConfirmSheet.show(
+        context,
+        title: 'Ganti isi keranjang?',
+        description:
+            'Keranjang berisi menu dari kantin lain. Ganti dengan menu yang dipilih?',
+        confirmLabel: 'Ganti Keranjang',
+        isDestructive: true,
+      );
       if (confirmed != true || !context.mounted) return false;
       result = await add(true);
     }
     if (context.mounted && result.errorMessage != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.errorMessage!)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(result.errorMessage!)));
     }
     return result.status == CartAddStatus.added;
   }
 
   void _pushCart() {
-    unawaited(ref.read(customerCheckoutControllerProvider.notifier).restorePending());
+    unawaited(
+      ref.read(customerCheckoutControllerProvider.notifier).restorePending(),
+    );
     unawaited(ref.read(customerCartControllerProvider.notifier).loadCart());
     _roleNavigator?.push<void>(
       MaterialPageRoute<void>(
@@ -437,7 +616,10 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
             final cartCtrl = ref.read(customerCartControllerProvider.notifier);
             return CartPage(
               cart: cartState.cart,
-              onRecoverCheckout: ref.watch(customerCheckoutControllerProvider).isUncertain ? _pushCheckout : null,
+              onRecoverCheckout:
+                  ref.watch(customerCheckoutControllerProvider).isUncertain
+                  ? _pushCheckout
+                  : null,
               onRetry: () => cartCtrl.loadCart(),
               isLoading: cartState.isLoading,
               isMutating: cartState.isMutating,
@@ -468,7 +650,9 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
   }
 
   void _pushCheckout() {
-    unawaited(ref.read(customerCheckoutControllerProvider.notifier).restorePending());
+    unawaited(
+      ref.read(customerCheckoutControllerProvider.notifier).restorePending(),
+    );
     _roleNavigator?.push<void>(
       MaterialPageRoute<void>(
         builder: (_) => Consumer(
@@ -480,8 +664,16 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
             );
             return CheckoutPage(
               cart: cartState.cart,
-              checkoutState: checkoutState.copyWith(isOffline: ref.watch(checkoutOfflineProvider).asData?.value ?? true),
-              onBackToCartForReview: () { unawaited(ref.read(customerCartControllerProvider.notifier).loadCart()); Navigator.of(ctx).pop(); },
+              checkoutState: checkoutState.copyWith(
+                isOffline:
+                    ref.watch(checkoutOfflineProvider).asData?.value ?? true,
+              ),
+              onBackToCartForReview: () {
+                unawaited(
+                  ref.read(customerCartControllerProvider.notifier).loadCart(),
+                );
+                Navigator.of(ctx).pop();
+              },
               onSubmitOrder: () async {
                 final order = await checkoutCtrl.submitCheckout(
                   cart: cartState.cart,
@@ -547,9 +739,14 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
               account: authState.account ?? account,
               themeMode: themeMode,
               initialSection: section,
-              photoProvider: ref.watch(authPhotoPreviewProvider) ?? ref.watch(savedProfilePhotoProvider).asData?.value,
+              isLoggingOut: authState.isLoggingOut,
+              photoProvider:
+                  ref.watch(authPhotoPreviewProvider) ??
+                  ref.watch(savedProfilePhotoProvider).asData?.value,
               hasPendingPhoto: authState.pendingPhotoBytes != null,
-              isGooglePhoto: account.googlePhoto != null && authState.pendingPhotoBytes == null,
+              isGooglePhoto:
+                  account.googlePhoto != null &&
+                  authState.pendingPhotoBytes == null,
               isSaving: authState.isUploadingPhoto || authState.isPickingPhoto,
               errorMessage: authState.errorMessage,
               onChangePhotoPressed: auth.pickProfilePhoto,
@@ -558,8 +755,9 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
                   .read(kcThemeModeProvider.notifier)
                   .setThemeMode,
               onRequestPasswordReset: () {
-                Navigator.of(ctx).pop();
-                ref.read(authControllerProvider.notifier).goToForgotPassword();
+                unawaited(
+                  _performFullLogout(targetScreen: AuthScreen.forgotPassword),
+                );
               },
             );
           },
@@ -616,25 +814,32 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
   void _pushOwnerAccount(AuthAccountDto account) {
     _roleNavigator?.push<void>(
       MaterialPageRoute<void>(
-        builder: (ctx) => OwnerAccountPage(
-          account: account,
-          onOpenAccountInfo: () => _pushEditProfileSettings(
-            account,
-            ProfileSettingsSection.editProfile,
-          ),
-          onOpenSettings: () => _pushEditProfileSettings(
-            account,
-            ProfileSettingsSection.settings,
-          ),
-          onSwitchToCustomer: () {
-            Navigator.of(ctx).pop();
-            ref
-                .read(kcOwnerInCustomerModeProvider.notifier)
-                .enterCustomerMode();
-          },
-          onLogout: () {
-            Navigator.of(ctx).pop();
-            unawaited(_performFullLogout());
+        builder: (_) => Consumer(
+          builder: (ctx, ref, _) {
+            final isLoggingOut = ref.watch(
+              authControllerProvider.select((s) => s.isLoggingOut),
+            );
+            return OwnerAccountPage(
+              account: account,
+              isLoggingOut: isLoggingOut,
+              onOpenAccountInfo: () => _pushEditProfileSettings(
+                account,
+                ProfileSettingsSection.editProfile,
+              ),
+              onOpenSettings: () => _pushEditProfileSettings(
+                account,
+                ProfileSettingsSection.settings,
+              ),
+              onSwitchToCustomer: () {
+                Navigator.of(ctx).pop();
+                ref
+                    .read(kcOwnerInCustomerModeProvider.notifier)
+                    .enterCustomerMode();
+              },
+              onLogout: () {
+                unawaited(_performFullLogout());
+              },
+            );
           },
         ),
       ),
@@ -791,18 +996,22 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
         builder: (_) => Consumer(
           builder: (ctx, ref, _) {
             final themeMode = ref.watch(kcThemeModeProvider);
+            final isLoggingOut = ref.watch(
+              authControllerProvider.select((s) => s.isLoggingOut),
+            );
             return AdminAccountPage(
               account: account,
               themeMode: themeMode,
+              isLoggingOut: isLoggingOut,
               onThemeModeChanged: ref
                   .read(kcThemeModeProvider.notifier)
                   .setThemeMode,
               onRequestPasswordReset: () {
-                Navigator.of(ctx).pop();
-                ref.read(authControllerProvider.notifier).goToForgotPassword();
+                unawaited(
+                  _performFullLogout(targetScreen: AuthScreen.forgotPassword),
+                );
               },
               onLogout: () {
-                Navigator.of(ctx).pop();
                 unawaited(_performFullLogout());
               },
             );
@@ -942,8 +1151,10 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
       }
       return switch (area) {
         KcWorkspaceArea.customer => CustomerShellPage(
+          key: ValueKey(account.id),
           tabIndex: tab,
-          onLogout: _performFullLogout,
+          isLoggingOut: auth.isLoggingOut,
+          onLogout: () => unawaited(_performFullLogout()),
           account: account,
           onOpenAssistant: _pushFoodAssistant,
           onOpenCart: _pushCart,
@@ -966,6 +1177,7 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
               : null,
         ),
         KcWorkspaceArea.owner => OwnerShellPage(
+          key: ValueKey(account.id),
           onOpenAccount: () => _pushOwnerAccount(account),
           onOpenOrderDetail: (order) => _pushOwnerOrderDetailById(order.id),
           onOpenOrderScan: _pushOwnerOrderScan,
@@ -974,6 +1186,7 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
           onOpenMenuDetail: (menu) => _pushOwnerMenuForm(existing: menu),
         ),
         KcWorkspaceArea.admin => AdminShellPage(
+          key: ValueKey(account.id),
           onOpenAccount: () => _pushAdminAccount(account),
           onOpenApplicationId: _pushAdminApplicationDetailById,
           onOpenApplicationDetail: (app) =>
@@ -986,7 +1199,7 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
   );
 }
 
-class _AsyncRouteLoader<T> extends StatefulWidget {
+class _AsyncRouteLoader<T> extends ConsumerStatefulWidget {
   const _AsyncRouteLoader({
     required this.load,
     required this.loadingMessage,
@@ -999,10 +1212,11 @@ class _AsyncRouteLoader<T> extends StatefulWidget {
   builder;
 
   @override
-  State<_AsyncRouteLoader<T>> createState() => _AsyncRouteLoaderState<T>();
+  ConsumerState<_AsyncRouteLoader<T>> createState() =>
+      _AsyncRouteLoaderState<T>();
 }
 
-class _AsyncRouteLoaderState<T> extends State<_AsyncRouteLoader<T>> {
+class _AsyncRouteLoaderState<T> extends ConsumerState<_AsyncRouteLoader<T>> {
   T? _data;
   String? _error;
   bool _loading = true;
@@ -1014,25 +1228,37 @@ class _AsyncRouteLoaderState<T> extends State<_AsyncRouteLoader<T>> {
   }
 
   Future<void> _fetch() async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    if (epoch.isTerminating) return;
+    final capturedEpoch = epoch.current;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final result = await widget.load();
-      if (!mounted) return;
+      if (!mounted ||
+          !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
+        return;
+      }
       setState(() {
         _data = result;
         _loading = false;
       });
     } on KcApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted ||
+          !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
+        return;
+      }
       setState(() {
         _error = error.safeUserMessage;
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted ||
+          !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
+        return;
+      }
       setState(() {
         _error = 'Gagal memuat data. Coba lagi.';
         _loading = false;
