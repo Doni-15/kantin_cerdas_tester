@@ -38,15 +38,13 @@ class _AdminShellPageState extends ConsumerState<AdminShellPage> {
     setState(() => _currentTab = tab);
     switch (tab) {
       case AdminRootTab.home:
-        ref.read(adminDashboardControllerProvider.notifier).loadDashboard();
+        ref.read(adminDashboardControllerProvider.notifier).ensureLoaded();
       case AdminRootTab.applications:
-        ref
-            .read(adminApplicationsControllerProvider.notifier)
-            .loadApplications();
+        ref.read(adminApplicationsControllerProvider.notifier).ensureLoaded();
       case AdminRootTab.users:
-        ref.read(adminUsersControllerProvider.notifier).loadUsers();
+        ref.read(adminUsersControllerProvider.notifier).ensureLoaded();
       case AdminRootTab.stalls:
-        ref.read(adminStallsControllerProvider.notifier).loadStalls();
+        ref.read(adminStallsControllerProvider.notifier).ensureLoaded();
     }
   }
 
@@ -57,47 +55,55 @@ class _AdminShellPageState extends ConsumerState<AdminShellPage> {
     final usersState = ref.watch(adminUsersControllerProvider);
     final stallsState = ref.watch(adminStallsControllerProvider);
 
-    final Widget body = switch (_currentTab) {
-      AdminRootTab.home => AdminHomePage(
-        dashboardState: dashboardState,
-        onOpenAccount: widget.onOpenAccount,
-        onOpenAllApplications: () => _selectTab(AdminRootTab.applications),
-        onOpenApplicationPreview: (preview) =>
-            widget.onOpenApplicationId(preview.id),
-        onRetry: () =>
-            ref.read(adminDashboardControllerProvider.notifier).loadDashboard(),
-      ),
-      AdminRootTab.applications => AdminApplicationsPage(
-        applicationsState: applicationsState,
-        onOpenDetail: widget.onOpenApplicationDetail,
-        onRetry: () => ref
-            .read(adminApplicationsControllerProvider.notifier)
-            .loadApplications(),
-      ),
-      AdminRootTab.users => AdminUsersPage(
-        usersState: usersState,
-        onQueryChanged: (q) =>
-            ref.read(adminUsersControllerProvider.notifier).loadUsers(query: q),
-        onSelectRoleFilter: (role) => ref
-            .read(adminUsersControllerProvider.notifier)
-            .loadUsers(roleFilter: role, clearRoleFilter: role == null),
-        onSelectStatusFilter: (status) => ref
-            .read(adminUsersControllerProvider.notifier)
-            .loadUsers(statusFilter: status, clearStatusFilter: status == null),
-        onOpenUserDetail: widget.onOpenUserDetail,
-        onRetry: () =>
-            ref.read(adminUsersControllerProvider.notifier).loadUsers(),
-      ),
-      AdminRootTab.stalls => AdminStallsPage(
-        stallsState: stallsState,
-        onQueryChanged: (q) => ref
-            .read(adminStallsControllerProvider.notifier)
-            .loadStalls(query: q),
-        onOpenStallDetail: widget.onOpenStallDetail,
-        onRetry: () =>
-            ref.read(adminStallsControllerProvider.notifier).loadStalls(),
-      ),
-    };
+    final Widget body = IndexedStack(
+      index: _currentTab.index,
+      children: [
+        AdminHomePage(
+          dashboardState: dashboardState,
+          onOpenAccount: widget.onOpenAccount,
+          onOpenAllApplications: () => _selectTab(AdminRootTab.applications),
+          onOpenApplicationPreview: (preview) =>
+              widget.onOpenApplicationId(preview.id),
+          onRetry: () => ref
+              .read(adminDashboardControllerProvider.notifier)
+              .loadDashboard(),
+        ),
+        AdminApplicationsPage(
+          applicationsState: applicationsState,
+          onOpenDetail: widget.onOpenApplicationDetail,
+          onRetry: () => ref
+              .read(adminApplicationsControllerProvider.notifier)
+              .loadApplications(),
+        ),
+        AdminUsersPage(
+          usersState: usersState,
+          onQueryChanged: (q) => ref
+              .read(adminUsersControllerProvider.notifier)
+              .loadUsers(query: q),
+          onSelectRoleFilter: (role) => ref
+              .read(adminUsersControllerProvider.notifier)
+              .loadUsers(roleFilter: role, clearRoleFilter: role == null),
+          onSelectStatusFilter: (status) => ref
+              .read(adminUsersControllerProvider.notifier)
+              .loadUsers(
+                statusFilter: status,
+                clearStatusFilter: status == null,
+              ),
+          onOpenUserDetail: widget.onOpenUserDetail,
+          onRetry: () =>
+              ref.read(adminUsersControllerProvider.notifier).loadUsers(),
+        ),
+        AdminStallsPage(
+          stallsState: stallsState,
+          onQueryChanged: (q) => ref
+              .read(adminStallsControllerProvider.notifier)
+              .loadStalls(query: q),
+          onOpenStallDetail: widget.onOpenStallDetail,
+          onRetry: () =>
+              ref.read(adminStallsControllerProvider.notifier).loadStalls(),
+        ),
+      ],
+    );
 
     return AdminRootScaffold(
       currentTab: _currentTab,

@@ -87,6 +87,15 @@ class AiStallSummaryDto {
   final int waitMinutes;
   final bool isOpen;
   final bool ownerIsActive;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'id': id,
+    'name': name,
+    'block': block,
+    'wait_minutes': waitMinutes,
+    'is_open': isOpen,
+    'owner_is_active': ownerIsActive,
+  };
 }
 
 /// Kartu rekomendasi menu dari katalog nyata backend (`AI-002`, `AI-005`).
@@ -155,6 +164,20 @@ class AiMenuRecommendationDto {
   final String? unavailableReason;
   final String availabilityLabel;
   final AiStallSummaryDto stall;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'id': id,
+    'name': name,
+    'description': description,
+    'category': category,
+    'price': price,
+    'has_photo': hasPhoto,
+    'is_available': isAvailable,
+    'is_orderable': isOrderable,
+    'unavailable_reason': ?unavailableReason,
+    'availability_label': availabilityLabel,
+    'stall': stall.toJson(),
+  };
 }
 
 /// Respons endpoint `POST /v1/ai/chat`.

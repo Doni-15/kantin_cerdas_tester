@@ -6,11 +6,15 @@ import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:kantin_cerdas/app/app_bootstrap_controller.dart';
+import 'package:kantin_cerdas/core/cache/kc_account_media_cache.dart';
 import 'package:kantin_cerdas/core/config/app_config.dart';
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
+import 'package:kantin_cerdas/core/network/kc_request_deduplicator.dart';
 import 'package:kantin_cerdas/core/router/kc_app_router.dart';
 import 'package:kantin_cerdas/core/router/kc_role_router.dart';
 import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
+import 'package:kantin_cerdas/features/ai/data/storage/kc_ai_chat_storage.dart';
 import 'package:kantin_cerdas/features/admin/application/admin_controllers.dart';
 import 'package:kantin_cerdas/features/admin/application/admin_state.dart';
 import 'package:kantin_cerdas/features/admin/data/repositories/admin_repository.dart';
@@ -163,7 +167,9 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
   Future<void> _handleInitialLink(Uri? initial) async {
     if (initial != null && await _handleDeepLink(initial)) return;
     if (mounted && widget.autoRestoreSession) {
-      await ref.read(authControllerProvider.notifier).restoreSession();
+      await ref
+          .read(appBootstrapControllerProvider.notifier)
+          .runStartupBootstrap();
     }
   }
 
@@ -280,6 +286,7 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
             _syncedRole != account.role ||
             _syncedEpoch != epoch.current);
     if (scopeChanged) {
+      final previousUserId = _syncedUserId;
       _deviceCleanup = ref
           .read(realtimeOrderSyncControllerProvider.notifier)
           .cleanupOnLogout(
@@ -291,7 +298,7 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
           key.currentState?.popUntil((route) => route.isFirst);
         }
       }
-      _resetAllSessionScopedState();
+      _resetAllSessionScopedState(previousUserId: previousUserId);
     }
     if (!isAuth) {
       if (!next.isLoggingOut &&
@@ -319,24 +326,48 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
     _syncedUserId = account.id;
     _syncedAccessToken = session.accessToken;
 
-    // Muat data awal sesuai role otoritatif backend.
-    switch (account.role) {
-      case KcAccountRole.customer:
-        unawaited(
-          ref.read(customerHomeControllerProvider.notifier).loadStalls(),
+    final bootstrap = ref.read(appBootstrapControllerProvider);
+    final bootstrapHandlesPreload =
+        bootstrap.phase == AppBootstrapPhase.checkingSession ||
+        bootstrap.phase == AppBootstrapPhase.preloadingData ||
+        bootstrap.hasPreloaded(
+          accountId: account.id,
+          role: account.role,
+          epoch: generation,
         );
-        unawaited(ref.read(customerCartControllerProvider.notifier).loadCart());
-      case KcAccountRole.owner:
-        unawaited(
-          ref.read(ownerDashboardControllerProvider.notifier).loadDashboard(),
-        );
-        unawaited(
-          ref.read(customerHomeControllerProvider.notifier).loadStalls(),
-        );
-      case KcAccountRole.admin:
-        unawaited(
-          ref.read(adminDashboardControllerProvider.notifier).loadDashboard(),
-        );
+
+    if (account.role == KcAccountRole.customer ||
+        account.role == KcAccountRole.owner) {
+      unawaited(
+        ref
+            .read(aiAssistantControllerProvider.notifier)
+            .restoreHistoryForAccount(account.id),
+      );
+    }
+
+    // Muat data awal sesuai role otoritatif backend jika tidak sedang/sudah
+    // di-preload oleh Fase 2 AppBootstrapController.
+    if (!bootstrapHandlesPreload) {
+      switch (account.role) {
+        case KcAccountRole.customer:
+          unawaited(
+            ref.read(customerHomeControllerProvider.notifier).loadStalls(),
+          );
+          unawaited(
+            ref.read(customerCartControllerProvider.notifier).loadCart(),
+          );
+        case KcAccountRole.owner:
+          unawaited(
+            ref.read(ownerDashboardControllerProvider.notifier).loadDashboard(),
+          );
+          unawaited(
+            ref.read(customerHomeControllerProvider.notifier).loadStalls(),
+          );
+        case KcAccountRole.admin:
+          unawaited(
+            ref.read(adminDashboardControllerProvider.notifier).loadDashboard(),
+          );
+      }
     }
 
     // Admin dikecualikan dari realtime/push (ADMIN-005).
@@ -381,13 +412,27 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
 
   /// Membersihkan seluruh state & cache berbasis sesi SETELAH `AuthState`
   /// berubah menjadi unauthenticated agar tidak memicu fetch dengan sesi lama.
-  void _resetAllSessionScopedState() {
+  void _resetAllSessionScopedState({String? previousUserId}) {
+    final userIdToClear = previousUserId ?? _syncedUserId;
     _syncedUserId = null;
     _syncedRole = null;
     _syncedEpoch = null;
     _syncedAccessToken = null;
     _initialPushChecked = false;
     _pushCoordinator?.clearDeduplicationCache();
+    ref.read(kcAccountMediaCacheProvider).clearAll();
+    ref.read(kcRequestDeduplicatorProvider).clear();
+    ref.read(appBootstrapControllerProvider.notifier).reset();
+    if (userIdToClear != null && userIdToClear.isNotEmpty) {
+      unawaited(
+        ref
+            .read(kcAiChatStorageProvider)
+            .clearAccount(
+              envOrigin: ref.read(kcAppConfigProvider).apiBaseUrl,
+              accountId: userIdToClear,
+            ),
+      );
+    }
     ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
     if (!ref.read(authControllerProvider).isLoggingOut) {
       ref.read(kcOwnerInCustomerModeProvider.notifier).reset();
@@ -465,7 +510,9 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
   // ---------------------------------------------------------------------------
 
   void _pushFoodAssistant() {
-    unawaited(ref.read(aiAssistantControllerProvider.notifier).loadStatus());
+    unawaited(
+      ref.read(aiAssistantControllerProvider.notifier).ensureStatusLoaded(),
+    );
     _roleNavigator?.push<void>(
       MaterialPageRoute<void>(
         builder: (_) => Consumer(
@@ -477,6 +524,7 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
               onSendMessage: (text) => aiCtrl.sendMessage(text),
               onSearchCatalogFallback: (q) => aiCtrl.searchCatalogFallback(q),
               onOpenMenuDetail: (rec) => _pushMenuDetailById(rec.id),
+              onClearHistory: () => unawaited(aiCtrl.clearHistory()),
             );
           },
         ),
@@ -607,7 +655,7 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
     unawaited(
       ref.read(customerCheckoutControllerProvider.notifier).restorePending(),
     );
-    unawaited(ref.read(customerCartControllerProvider.notifier).loadCart());
+    unawaited(ref.read(customerCartControllerProvider.notifier).ensureLoaded());
     _roleNavigator?.push<void>(
       MaterialPageRoute<void>(
         builder: (_) => Consumer(
@@ -768,7 +816,9 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
 
   void _pushOwnerApplication(AuthAccountDto account) {
     unawaited(
-      ref.read(customerOwnerApplicationControllerProvider.notifier).loadState(),
+      ref
+          .read(customerOwnerApplicationControllerProvider.notifier)
+          .ensureLoaded(),
     );
     _roleNavigator?.push<void>(
       MaterialPageRoute<void>(
@@ -912,7 +962,7 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
 
   void _pushOwnerCategories() {
     unawaited(
-      ref.read(ownerCategoriesControllerProvider.notifier).loadCategories(),
+      ref.read(ownerCategoriesControllerProvider.notifier).ensureLoaded(),
     );
     _roleNavigator?.push<void>(
       MaterialPageRoute<void>(
@@ -934,7 +984,7 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
 
   void _pushOwnerMenuForm({OwnerMenuDto? existing}) {
     unawaited(
-      ref.read(ownerCategoriesControllerProvider.notifier).loadCategories(),
+      ref.read(ownerCategoriesControllerProvider.notifier).ensureLoaded(),
     );
     _roleNavigator?.push<void>(
       MaterialPageRoute<void>(

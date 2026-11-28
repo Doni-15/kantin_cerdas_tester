@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kantin_cerdas/core/config/app_config.dart';
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
+import 'package:kantin_cerdas/core/network/kc_request_deduplicator.dart';
 import 'package:kantin_cerdas/core/session/kc_auth_refresh_bridge.dart';
 import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
 
@@ -119,25 +120,53 @@ class KcHttpClient {
     KcHttpTransport? transport,
     this.sessionEpoch,
     this.refreshBridge,
+    this.deduplicator,
   }) : _transport = transport ?? IoKcHttpTransport();
 
   final KcAppConfig config;
   final KcHttpTransport _transport;
   final KcSessionEpoch? sessionEpoch;
   final KcAuthRefreshBridge? refreshBridge;
+  final KcRequestDeduplicator? deduplicator;
+
+  String _dedupKey({
+    required String method,
+    required Uri uri,
+    required String accept,
+    String? bearerToken,
+  }) {
+    final epoch = sessionEpoch?.current ?? 0;
+    final accountId = sessionEpoch?.activeAccountId ?? '';
+    return '$epoch|$accountId|${bearerToken ?? ''}|$method|$uri|$accept';
+  }
 
   Future<Object?> getJson(
     String path, {
     String? bearerToken,
     Map<String, String>? queryParameters,
     Duration? timeoutOverride,
-  }) => _requestJson(
-    method: 'GET',
-    path: path,
-    bearerToken: bearerToken,
-    queryParameters: queryParameters,
-    timeoutOverride: timeoutOverride,
-  );
+    bool deduplicate = false,
+  }) {
+    Future<Object?> run() => _requestJson(
+      method: 'GET',
+      path: path,
+      bearerToken: bearerToken,
+      queryParameters: queryParameters,
+      timeoutOverride: timeoutOverride,
+    );
+    final dedup = deduplicator;
+    if (!deduplicate || dedup == null) return run();
+    final uri = config.resolveApiUri(path, queryParameters: queryParameters);
+    return dedup.run(
+      _dedupKey(
+        method: 'GET',
+        uri: uri,
+        accept: 'application/json',
+        bearerToken: bearerToken,
+      ),
+      run,
+    );
+  }
 
   Future<Object?> postJson(
     String path, {
@@ -195,25 +224,40 @@ class KcHttpClient {
     String path, {
     required String bearerToken,
     Duration? timeoutOverride,
+    bool deduplicate = false,
   }) async {
-    final response = await _sendAuthorized(
-      'GET',
-      path,
-      bearerToken,
-      (token) => _transport.send(
+    Future<Uint8List?> run() async {
+      final response = await _sendAuthorized(
+        'GET',
+        path,
+        bearerToken,
+        (token) => _transport.send(
+          method: 'GET',
+          uri: config.resolveApiUri(path),
+          headers: _buildHeaders(bearerToken: token, accept: 'image/*'),
+          timeout: timeoutOverride ?? config.requestTimeout,
+        ),
+      );
+      if (response.statusCode == 204) {
+        return null;
+      }
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return response.bodyBytes;
+      }
+      throw _parseError(response);
+    }
+
+    final dedup = deduplicator;
+    if (!deduplicate || dedup == null) return run();
+    return dedup.run(
+      _dedupKey(
         method: 'GET',
         uri: config.resolveApiUri(path),
-        headers: _buildHeaders(bearerToken: token, accept: 'image/*'),
-        timeout: timeoutOverride ?? config.requestTimeout,
+        accept: 'image/*',
+        bearerToken: bearerToken,
       ),
+      run,
     );
-    if (response.statusCode == 204) {
-      return null;
-    }
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return response.bodyBytes;
-    }
-    throw _parseError(response);
   }
 
   Future<Uint8List> putBytes(
@@ -412,10 +456,15 @@ class KcHttpClient {
       final message =
           (errorObj['message'] as String?)?.trim() ??
           'Terjadi gangguan pada server. Silakan coba lagi.';
+      final rawReason = errorObj['reason'];
+      final reason = rawReason is String && rawReason.trim().isNotEmpty
+          ? rawReason.trim()
+          : null;
       return KcApiException(
         statusCode: response.statusCode,
         code: code,
         message: message,
+        reason: reason,
       );
     }
     return KcApiException.invalidResponse(statusCode: response.statusCode);
@@ -446,5 +495,6 @@ final kcHttpClientProvider = Provider<KcHttpClient>((ref) {
     transport: ref.watch(kcHttpTransportProvider),
     sessionEpoch: ref.watch(kcSessionEpochProvider),
     refreshBridge: ref.watch(kcAuthRefreshBridgeProvider),
+    deduplicator: ref.watch(kcRequestDeduplicatorProvider),
   );
 });

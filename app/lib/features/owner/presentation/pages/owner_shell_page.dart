@@ -43,11 +43,11 @@ class _OwnerShellPageState extends ConsumerState<OwnerShellPage> {
     setState(() => _currentTab = tab);
     switch (tab) {
       case OwnerRootTab.home || OwnerRootTab.stall:
-        ref.read(ownerDashboardControllerProvider.notifier).loadDashboard();
+        ref.read(ownerDashboardControllerProvider.notifier).ensureLoaded();
       case OwnerRootTab.orders:
-        ref.read(ownerOrdersControllerProvider.notifier).loadOrders();
+        ref.read(ownerOrdersControllerProvider.notifier).ensureLoaded();
       case OwnerRootTab.menu:
-        ref.read(ownerMenusControllerProvider.notifier).loadMenus();
+        ref.read(ownerMenusControllerProvider.notifier).ensureLoaded();
     }
   }
 
@@ -63,79 +63,84 @@ class _OwnerShellPageState extends ConsumerState<OwnerShellPage> {
     final menusState = ref.watch(ownerMenusControllerProvider);
     final dashboardData = dashboardState.dashboard;
 
-    final Widget body = switch (_currentTab) {
-      OwnerRootTab.home => OwnerHomePage(
-        dashboardState: dashboardState,
-        onOpenAccount: widget.onOpenAccount,
-        onOpenStallSetup: () => _selectTab(OwnerRootTab.stall),
-        onToggleStallOpen: (open) => ref
-            .read(ownerDashboardControllerProvider.notifier)
-            .setStallOpen(open),
-        onOpenOrdersWithFilter: _openOrdersWithFilter,
-        onOpenOrderDetail: widget.onOpenOrderDetail,
-        onRetry: () =>
-            ref.read(ownerDashboardControllerProvider.notifier).loadDashboard(),
-      ),
-      OwnerRootTab.orders => OwnerOrdersPage(
-        ordersState: ordersState,
-        onSelectStatusFilter: ref
-            .read(ownerOrdersControllerProvider.notifier)
-            .setStatusFilter,
-        onOpenOrderDetail: widget.onOpenOrderDetail,
-        onOpenScan: widget.onOpenOrderScan,
-        onRefresh: () =>
-            ref.read(ownerOrdersControllerProvider.notifier).loadOrders(),
-      ),
-      OwnerRootTab.menu => OwnerMenuListPage(
-        menusState: menusState,
-        showStandaloneFab: false,
-        onTabChanged: (isActiveTab) =>
-            setState(() => _menuOnActiveTab = isActiveTab),
-        onOpenCategories: widget.onOpenCategories,
-        onOpenAddMenu: widget.onOpenAddMenu,
-        onOpenMenuDetail: widget.onOpenMenuDetail,
-        onToggleAvailability: (menuId, next) => ref
-            .read(ownerMenusControllerProvider.notifier)
-            .toggleAvailability(menuId, next),
-      ),
-      OwnerRootTab.stall => OwnerStallProfilePage(
-        stall: dashboardData?.stall,
-        schedules: dashboardData?.schedules ?? const [],
-        publishEligibility:
-            dashboardData?.publishEligibility ??
-            OwnerPublishEligibilityDto.empty(),
-        isSaving: dashboardState.isMutating,
-        errorMessage: dashboardState.errorMessage,
-        onSaveStall:
-            ({
-              required name,
-              required campus,
-              required block,
-              required description,
-              required waitMinutes,
-              required isNew,
-            }) => ref
-                .read(ownerDashboardControllerProvider.notifier)
-                .saveStall(
-                  name: name,
-                  campus: campus,
-                  block: block,
-                  description: description,
-                  waitMinutes: waitMinutes,
-                  isNew: isNew,
-                ),
-        onSaveSchedules: (schedules) => ref
-            .read(ownerDashboardControllerProvider.notifier)
-            .saveSchedule(schedules),
-        onPublishStall: () =>
-            ref.read(ownerDashboardControllerProvider.notifier).publishStall(),
-        onToggleOpen: (open) => ref
-            .read(ownerDashboardControllerProvider.notifier)
-            .setStallOpen(open),
-        onPickPhoto: widget.onPickStallPhoto,
-        onOpenMenus: () => _selectTab(OwnerRootTab.menu),
-      ),
-    };
+    final Widget body = IndexedStack(
+      index: _currentTab.index,
+      children: [
+        OwnerHomePage(
+          dashboardState: dashboardState,
+          onOpenAccount: widget.onOpenAccount,
+          onOpenStallSetup: () => _selectTab(OwnerRootTab.stall),
+          onToggleStallOpen: (open) => ref
+              .read(ownerDashboardControllerProvider.notifier)
+              .setStallOpen(open),
+          onOpenOrdersWithFilter: _openOrdersWithFilter,
+          onOpenOrderDetail: widget.onOpenOrderDetail,
+          onRetry: () => ref
+              .read(ownerDashboardControllerProvider.notifier)
+              .loadDashboard(),
+        ),
+        OwnerOrdersPage(
+          ordersState: ordersState,
+          onSelectStatusFilter: ref
+              .read(ownerOrdersControllerProvider.notifier)
+              .setStatusFilter,
+          onOpenOrderDetail: widget.onOpenOrderDetail,
+          onOpenScan: widget.onOpenOrderScan,
+          onRefresh: () =>
+              ref.read(ownerOrdersControllerProvider.notifier).loadOrders(),
+        ),
+        OwnerMenuListPage(
+          menusState: menusState,
+          showStandaloneFab: false,
+          onTabChanged: (isActiveTab) =>
+              setState(() => _menuOnActiveTab = isActiveTab),
+          onOpenCategories: widget.onOpenCategories,
+          onOpenAddMenu: widget.onOpenAddMenu,
+          onOpenMenuDetail: widget.onOpenMenuDetail,
+          onToggleAvailability: (menuId, next) => ref
+              .read(ownerMenusControllerProvider.notifier)
+              .toggleAvailability(menuId, next),
+        ),
+        OwnerStallProfilePage(
+          stall: dashboardData?.stall,
+          schedules: dashboardData?.schedules ?? const [],
+          publishEligibility:
+              dashboardData?.publishEligibility ??
+              OwnerPublishEligibilityDto.empty(),
+          isSaving: dashboardState.isMutating,
+          errorMessage: dashboardState.errorMessage,
+          onSaveStall:
+              ({
+                required name,
+                required campus,
+                required block,
+                required description,
+                required waitMinutes,
+                required isNew,
+              }) => ref
+                  .read(ownerDashboardControllerProvider.notifier)
+                  .saveStall(
+                    name: name,
+                    campus: campus,
+                    block: block,
+                    description: description,
+                    waitMinutes: waitMinutes,
+                    isNew: isNew,
+                  ),
+          onSaveSchedules: (schedules) => ref
+              .read(ownerDashboardControllerProvider.notifier)
+              .saveSchedule(schedules),
+          onPublishStall: () => ref
+              .read(ownerDashboardControllerProvider.notifier)
+              .publishStall(),
+          onToggleOpen: (open) => ref
+              .read(ownerDashboardControllerProvider.notifier)
+              .setStallOpen(open),
+          onPickPhoto: widget.onPickStallPhoto,
+          onOpenMenus: () => _selectTab(OwnerRootTab.menu),
+        ),
+      ],
+    );
 
     // FAB bulat `+` hanya muncul di tab Menu ketika sub-tab Menu Aktif dipilih.
     final Widget? fab = _currentTab == OwnerRootTab.menu && _menuOnActiveTab

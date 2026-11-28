@@ -19,10 +19,29 @@ bool _isEpochActive(Ref ref, int capturedEpoch) =>
     ref.mounted && ref.read(kcSessionEpochProvider).isValid(capturedEpoch);
 
 class AdminDashboardController extends Notifier<AdminDashboardState> {
+  DateTime? _lastLoadedAt;
+
   @override
-  AdminDashboardState build() => const AdminDashboardState();
+  AdminDashboardState build() {
+    _lastLoadedAt = null;
+    return const AdminDashboardState();
+  }
 
   AdminRepository get _repo => ref.read(adminRepositoryProvider);
+
+  Future<void> ensureLoaded({
+    Duration staleAfter = const Duration(seconds: 45),
+    String? bearerToken,
+  }) async {
+    final loadedAt = _lastLoadedAt;
+    if (loadedAt != null &&
+        state.dashboard != null &&
+        state.errorMessage == null &&
+        DateTime.now().difference(loadedAt) < staleAfter) {
+      return;
+    }
+    await loadDashboard(bearerToken: bearerToken);
+  }
 
   Future<void> loadDashboard({String? bearerToken}) async {
     final epoch = ref.read(kcSessionEpochProvider);
@@ -34,6 +53,7 @@ class AdminDashboardController extends Notifier<AdminDashboardState> {
     try {
       final summary = await _repo.getDashboard(bearerToken: token);
       if (!_isEpochActive(ref, capturedEpoch)) return;
+      _lastLoadedAt = DateTime.now();
       state = state.copyWith(dashboard: summary, isLoading: false);
     } on KcApiException catch (error) {
       if (!_isEpochActive(ref, capturedEpoch)) return;
@@ -42,18 +62,43 @@ class AdminDashboardController extends Notifier<AdminDashboardState> {
         isLoading: false,
         errorMessage: error.safeUserMessage,
       );
+    } catch (_) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Gagal memuat ringkasan Admin. Coba lagi.',
+      );
     }
   }
 }
 
 class AdminApplicationsController extends Notifier<AdminApplicationsState> {
+  DateTime? _lastLoadedAt;
+
   @override
-  AdminApplicationsState build() => const AdminApplicationsState();
+  AdminApplicationsState build() {
+    _lastLoadedAt = null;
+    return const AdminApplicationsState();
+  }
 
   AdminRepository get _repo => ref.read(adminRepositoryProvider);
 
   void clearMutationError() {
     state = state.copyWith(mutationErrorMessage: null);
+  }
+
+  Future<void> ensureLoaded({
+    Duration staleAfter = const Duration(seconds: 45),
+    String? bearerToken,
+  }) async {
+    final loadedAt = _lastLoadedAt;
+    if (loadedAt != null &&
+        state.hasLoaded &&
+        state.errorMessage == null &&
+        DateTime.now().difference(loadedAt) < staleAfter) {
+      return;
+    }
+    await loadApplications(bearerToken: bearerToken);
   }
 
   Future<void> loadApplications({String? bearerToken}) async {
@@ -73,11 +118,13 @@ class AdminApplicationsController extends Notifier<AdminApplicationsState> {
         _repo.listApplications(bearerToken: token, scope: 'history'),
       ]);
       if (!_isEpochActive(ref, capturedEpoch)) return;
+      _lastLoadedAt = DateTime.now();
       state = state.copyWith(
         pendingItems: results[0],
         historyItems: results[1],
         isLoadingPending: false,
         isLoadingHistory: false,
+        hasLoaded: true,
       );
     } on KcApiException catch (error) {
       if (!_isEpochActive(ref, capturedEpoch)) return;
@@ -85,6 +132,13 @@ class AdminApplicationsController extends Notifier<AdminApplicationsState> {
         isLoadingPending: false,
         isLoadingHistory: false,
         errorMessage: error.safeUserMessage,
+      );
+    } catch (_) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
+      state = state.copyWith(
+        isLoadingPending: false,
+        isLoadingHistory: false,
+        errorMessage: 'Gagal memuat pengajuan pemilik kantin. Coba lagi.',
       );
     }
   }
@@ -178,13 +232,31 @@ class AdminApplicationsController extends Notifier<AdminApplicationsState> {
 }
 
 class AdminUsersController extends Notifier<AdminUsersState> {
+  DateTime? _lastLoadedAt;
+
   @override
-  AdminUsersState build() => const AdminUsersState();
+  AdminUsersState build() {
+    _lastLoadedAt = null;
+    return const AdminUsersState();
+  }
 
   AdminRepository get _repo => ref.read(adminRepositoryProvider);
 
   void clearMutationError() {
     state = state.copyWith(mutationErrorMessage: null);
+  }
+
+  Future<void> ensureLoaded({
+    Duration staleAfter = const Duration(seconds: 45),
+    String? bearerToken,
+  }) async {
+    final loadedAt = _lastLoadedAt;
+    if (loadedAt != null &&
+        state.errorMessage == null &&
+        DateTime.now().difference(loadedAt) < staleAfter) {
+      return;
+    }
+    await loadUsers(bearerToken: bearerToken);
   }
 
   Future<void> loadUsers({
@@ -224,6 +296,7 @@ class AdminUsersController extends Notifier<AdminUsersState> {
         query: nextQuery,
       );
       if (!_isEpochActive(ref, capturedEpoch)) return;
+      _lastLoadedAt = DateTime.now();
       state = state.copyWith(items: users, isLoading: false);
     } on KcApiException catch (error) {
       if (!_isEpochActive(ref, capturedEpoch)) return;
@@ -321,10 +394,28 @@ class AdminUsersController extends Notifier<AdminUsersState> {
 }
 
 class AdminStallsController extends Notifier<AdminStallsState> {
+  DateTime? _lastLoadedAt;
+
   @override
-  AdminStallsState build() => const AdminStallsState();
+  AdminStallsState build() {
+    _lastLoadedAt = null;
+    return const AdminStallsState();
+  }
 
   AdminRepository get _repo => ref.read(adminRepositoryProvider);
+
+  Future<void> ensureLoaded({
+    Duration staleAfter = const Duration(seconds: 45),
+    String? bearerToken,
+  }) async {
+    final loadedAt = _lastLoadedAt;
+    if (loadedAt != null &&
+        state.errorMessage == null &&
+        DateTime.now().difference(loadedAt) < staleAfter) {
+      return;
+    }
+    await loadStalls(bearerToken: bearerToken);
+  }
 
   /// Read-only monitoring daftar kantin (`ADMIN-004`).
   Future<void> loadStalls({String? query, String? bearerToken}) async {
@@ -346,6 +437,7 @@ class AdminStallsController extends Notifier<AdminStallsState> {
         query: nextQuery,
       );
       if (!_isEpochActive(ref, capturedEpoch)) return;
+      _lastLoadedAt = DateTime.now();
       state = state.copyWith(items: stalls, isLoading: false);
     } on KcApiException catch (error) {
       if (!_isEpochActive(ref, capturedEpoch)) return;

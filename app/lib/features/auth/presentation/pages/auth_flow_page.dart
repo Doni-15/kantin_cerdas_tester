@@ -9,19 +9,52 @@ import 'package:kantin_cerdas/features/auth/presentation/pages/register_step1_pa
 import 'package:kantin_cerdas/features/auth/presentation/pages/register_step2_page.dart';
 import 'package:kantin_cerdas/features/auth/presentation/pages/reset_password_page.dart';
 import 'package:kantin_cerdas/features/auth/presentation/pages/verify_email_page.dart';
+import 'package:kantin_cerdas/features/auth/presentation/widgets/account_inactive_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 
 /// Penghubung tipis antara [authControllerProvider] dengan keenam layar UI Auth
 /// tanpa mengubah layout layar maupun menaruh logic bisnis di layer presentation.
-class AuthFlowPage extends ConsumerWidget {
+class AuthFlowPage extends ConsumerStatefulWidget {
   const AuthFlowPage({super.key, this.authenticatedBuilder});
 
   final Widget Function(BuildContext context, AuthAccountDto account)?
   authenticatedBuilder;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AuthFlowPage> createState() => _AuthFlowPageState();
+}
+
+class _AuthFlowPageState extends ConsumerState<AuthFlowPage> {
+  bool _isInactiveSheetOpen = false;
+  int? _lastHandledInactiveNoticeId;
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<AccountInactiveNotice?>(
+      authControllerProvider.select((s) => s.inactiveAccountNotice),
+      (previous, next) {
+        if (next == null ||
+            _isInactiveSheetOpen ||
+            _lastHandledInactiveNoticeId == next.id) {
+          return;
+        }
+        _isInactiveSheetOpen = true;
+        _lastHandledInactiveNoticeId = next.id;
+        AccountInactiveSheet.show(
+          context,
+          message: next.message,
+          reason: next.reason,
+        ).whenComplete(() {
+          _isInactiveSheetOpen = false;
+          if (!mounted) return;
+          ref
+              .read(authControllerProvider.notifier)
+              .dismissInactiveAccountNotice();
+        });
+      },
+    );
+
     final state = ref.watch(authControllerProvider);
     final controller = ref.read(authControllerProvider.notifier);
 
@@ -125,8 +158,8 @@ class AuthFlowPage extends ConsumerWidget {
           onBackToLoginPressed: controller.goToLogin,
         ),
         AuthScreen.authenticated =>
-          state.account != null && authenticatedBuilder != null
-              ? authenticatedBuilder!(context, state.account!)
+          state.account != null && widget.authenticatedBuilder != null
+              ? widget.authenticatedBuilder!(context, state.account!)
               : Scaffold(
                   body: KcEmptyState(
                     icon: Icons.verified_user_outlined,

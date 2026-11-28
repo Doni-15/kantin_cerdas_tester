@@ -139,6 +139,7 @@ class HttpCustomerRepository implements CustomerRepository {
       await _client.getJson(
         '/catalog/stalls',
         bearerToken: bearerToken,
+        deduplicate: true,
         queryParameters: <String, String>{
           if (query.trim().isNotEmpty) 'q': query.trim(),
           if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
@@ -169,6 +170,7 @@ class HttpCustomerRepository implements CustomerRepository {
       await _client.getJson(
         '/catalog/menu',
         bearerToken: bearerToken,
+        deduplicate: true,
         queryParameters: <String, String>{
           if (query.trim().isNotEmpty) 'q': query.trim(),
           if (stallId != null && stallId.isNotEmpty) 'stall_id': stallId,
@@ -197,6 +199,7 @@ class HttpCustomerRepository implements CustomerRepository {
       await _client.getJson(
         '/customer/stalls/$stallId',
         bearerToken: bearerToken,
+        deduplicate: true,
       ),
     );
     return CustomerStallDetailDto.fromJson(data);
@@ -211,6 +214,7 @@ class HttpCustomerRepository implements CustomerRepository {
       await _client.getJson(
         '/customer/menus/$menuId',
         bearerToken: bearerToken,
+        deduplicate: true,
       ),
     );
     return CustomerMenuDetailDto.fromJson(data);
@@ -224,6 +228,7 @@ class HttpCustomerRepository implements CustomerRepository {
     return _client.getBytes(
       '/customer/stalls/$stallId/photo',
       bearerToken: bearerToken,
+      deduplicate: true,
     );
   }
 
@@ -235,13 +240,18 @@ class HttpCustomerRepository implements CustomerRepository {
     return _client.getBytes(
       '/customer/menus/$menuId/photo',
       bearerToken: bearerToken,
+      deduplicate: true,
     );
   }
 
   @override
   Future<CustomerCartDto> getCart({required String bearerToken}) async {
     final data = _requireMap(
-      await _client.getJson('/customer/cart', bearerToken: bearerToken),
+      await _client.getJson(
+        '/customer/cart',
+        bearerToken: bearerToken,
+        deduplicate: true,
+      ),
     );
     return CustomerCartDto.fromJson(data);
   }
@@ -403,6 +413,7 @@ class HttpCustomerRepository implements CustomerRepository {
       await _client.getJson(
         '/customer/orders',
         bearerToken: bearerToken,
+        deduplicate: true,
         queryParameters: <String, String>{
           'scope': scope,
           'limit': '$limit',
@@ -422,6 +433,7 @@ class HttpCustomerRepository implements CustomerRepository {
       await _client.getJson(
         '/customer/orders/$orderId',
         bearerToken: bearerToken,
+        deduplicate: true,
       ),
     );
     return CustomerOrderDetailDto.fromJson(data);
@@ -449,6 +461,7 @@ class HttpCustomerRepository implements CustomerRepository {
       await _client.getJson(
         '/customer/owner-application',
         bearerToken: bearerToken,
+        deduplicate: true,
       ),
     );
     return OwnerApplicationStateDto.fromJson(data);

@@ -34,7 +34,11 @@ class HttpAiRepository implements AiRepository {
   Future<AiStatusSnapshotDto> getStatus({required String bearerToken}) async {
     return AiStatusSnapshotDto.fromJson(
       _requireMap(
-        await _client.getJson('/ai/status', bearerToken: bearerToken),
+        await _client.getJson(
+          '/ai/status',
+          bearerToken: bearerToken,
+          deduplicate: true,
+        ),
       ),
     );
   }
@@ -74,6 +78,7 @@ class HttpAiRepository implements AiRepository {
         await _client.getJson(
           '/ai/recommendations',
           bearerToken: bearerToken,
+          deduplicate: true,
           queryParameters: <String, String>{
             if (trimmed.isNotEmpty) 'q': trimmed,
             if (maxBudget != null) 'max_budget': '$maxBudget',

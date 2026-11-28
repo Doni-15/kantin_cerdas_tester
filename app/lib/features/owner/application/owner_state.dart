@@ -107,6 +107,7 @@ class OwnerOrdersState {
     this.statusFilter,
     this.isLoadingActive = false,
     this.isLoadingHistory = false,
+    this.hasLoaded = false,
     this.isTransitioning = false,
     this.lookupResult,
     this.isLookingUp = false,
@@ -119,6 +120,7 @@ class OwnerOrdersState {
   final KcOrderStatus? statusFilter;
   final bool isLoadingActive;
   final bool isLoadingHistory;
+  final bool hasLoaded;
   final bool isTransitioning;
   final OwnerOrderDetailDto? lookupResult;
   final bool isLookingUp;
@@ -145,6 +147,7 @@ class OwnerOrdersState {
     Object? statusFilter = _sentinel,
     bool? isLoadingActive,
     bool? isLoadingHistory,
+    bool? hasLoaded,
     bool? isTransitioning,
     Object? lookupResult = _sentinel,
     bool? isLookingUp,
@@ -159,6 +162,7 @@ class OwnerOrdersState {
           : statusFilter as KcOrderStatus?,
       isLoadingActive: isLoadingActive ?? this.isLoadingActive,
       isLoadingHistory: isLoadingHistory ?? this.isLoadingHistory,
+      hasLoaded: hasLoaded ?? this.hasLoaded,
       isTransitioning: isTransitioning ?? this.isTransitioning,
       lookupResult: identical(lookupResult, _sentinel)
           ? this.lookupResult

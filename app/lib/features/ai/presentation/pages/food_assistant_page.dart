@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:kantin_cerdas/features/ai/application/ai_state.dart';
 import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
@@ -23,12 +24,14 @@ class FoodAssistantPage extends StatefulWidget {
     required this.onSendMessage,
     required this.onOpenMenuDetail,
     this.onSearchCatalogFallback,
+    this.onClearHistory,
   });
 
   final AiAssistantState aiState;
   final Future<bool> Function(String text) onSendMessage;
   final ValueChanged<AiMenuRecommendationDto> onOpenMenuDetail;
   final Future<bool> Function(String query)? onSearchCatalogFallback;
+  final VoidCallback? onClearHistory;
 
   static const List<String> quickSuggestions = <String>[
     'Rekomendasi makan siang di bawah Rp15.000',
@@ -75,6 +78,23 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
       _inputController.clear();
     }
     _scrollToBottom();
+  }
+
+  Future<void> _confirmClearHistory() async {
+    final clear = widget.onClearHistory;
+    if (clear == null || widget.aiState.isSending) return;
+    final confirmed = await KcConfirmSheet.show(
+      context,
+      title: 'Hapus riwayat percakapan?',
+      description:
+          'Percakapan Food Assistant di perangkat ini akan dihapus dari sesi akunmu.',
+      confirmLabel: 'Hapus',
+      cancelLabel: 'Batal',
+      isDestructive: true,
+    );
+    if (confirmed == true && mounted) {
+      clear();
+    }
   }
 
   void _scrollToBottom() {
@@ -129,7 +149,7 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
             if (quota != null) ...[
               const SizedBox(width: KcSpacing.xs),
               Padding(
-                padding: const EdgeInsets.only(right: KcSpacing.sm),
+                padding: const EdgeInsets.only(right: KcSpacing.xs),
                 child: KcStatusText(
                   label: '${quota.remainingToday}/${quota.dailyLimit} · WIB',
                   tone: quota.isExhausted
@@ -140,6 +160,21 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
             ],
           ],
         ),
+        actions: [
+          if (widget.onClearHistory != null && state.messages.isNotEmpty)
+            IconButton(
+              onPressed: state.isSending ? null : _confirmClearHistory,
+              tooltip: 'Hapus riwayat chat',
+              constraints: const BoxConstraints(
+                minWidth: KcSizes.minimumTouchTarget,
+                minHeight: KcSizes.minimumTouchTarget,
+              ),
+              icon: const Icon(
+                Icons.delete_outline_rounded,
+                semanticLabel: 'Hapus riwayat chat',
+              ),
+            ),
+        ],
       ),
       body: SafeArea(
         top: false,

@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:kantin_cerdas/app/app_bootstrap_controller.dart';
+import 'package:kantin_cerdas/app/app_loading_screen.dart';
 import 'package:kantin_cerdas/core/router/kc_role_router.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
@@ -14,8 +18,12 @@ final roleNavigatorKeysProvider = Provider(
   },
 );
 
-String _authLocation(AuthState auth, bool customerMode) {
-  if (auth.isInitializing) return '/';
+String _authLocation(
+  AuthState auth,
+  AppBootstrapState bootstrap,
+  bool customerMode,
+) {
+  if (bootstrap.isBlocking || auth.isInitializing) return '/';
   if (auth.isAuthenticated) {
     final area = resolveWorkspaceArea(
       role: auth.account!.role,
@@ -46,6 +54,7 @@ GoRouter createKcAppRouter(
   final keys = ref.watch(roleNavigatorKeysProvider);
   String location() => _authLocation(
     ref.read(authControllerProvider),
+    ref.read(appBootstrapControllerProvider),
     ref.read(kcOwnerInCustomerModeProvider),
   );
   final router = GoRouter(
@@ -59,8 +68,31 @@ GoRouter createKcAppRouter(
       return state.uri.toString() == target ? null : target;
     },
     routes: [
+      GoRoute(
+        path: '/',
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: Consumer(
+            builder: (_, ref, _) {
+              final bootstrap = ref.watch(appBootstrapControllerProvider);
+              final bootstrapCtrl = ref.read(
+                appBootstrapControllerProvider.notifier,
+              );
+              return AppLoadingScreen(
+                statusMessage: bootstrap.statusMessage,
+                errorMessage: bootstrap.phase == AppBootstrapPhase.failed
+                    ? bootstrap.errorMessage
+                    : null,
+                onRetry: () => unawaited(bootstrapCtrl.retry()),
+                onFallbackToLogin: bootstrap.phase == AppBootstrapPhase.failed
+                    ? () => unawaited(bootstrapCtrl.fallbackToLogin())
+                    : null,
+              );
+            },
+          ),
+        ),
+      ),
       for (final path in [
-        '/',
         '/login',
         '/register',
         '/register/photo',
@@ -120,6 +152,10 @@ GoRouter createKcAppRouter(
         state.verifiedRole,
       ),
     ),
+    (_, _) => router.refresh(),
+  );
+  ref.listen(
+    appBootstrapControllerProvider.select((state) => state.phase),
     (_, _) => router.refresh(),
   );
   ref.listen(kcOwnerInCustomerModeProvider, (_, _) => router.refresh());

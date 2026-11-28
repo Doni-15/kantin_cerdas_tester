@@ -117,7 +117,10 @@ class HttpAuthRepository implements AuthRepository {
 
   @override
   Future<GoogleAuthConfigDto> getGoogleConfig() async {
-    final data = await _client.getJson('/auth/google/config');
+    final data = await _client.getJson(
+      '/auth/google/config',
+      deduplicate: true,
+    );
     return GoogleAuthConfigDto.fromJson(_requireMap(data));
   }
 
@@ -162,7 +165,11 @@ class HttpAuthRepository implements AuthRepository {
 
   @override
   Future<AuthAccountDto> getMe({required String accessToken}) async {
-    final data = await _client.getJson('/auth/me', bearerToken: accessToken);
+    final data = await _client.getJson(
+      '/auth/me',
+      bearerToken: accessToken,
+      deduplicate: true,
+    );
     return AuthAccountDto.fromJson(_requireMap(data));
   }
 
@@ -181,7 +188,11 @@ class HttpAuthRepository implements AuthRepository {
 
   @override
   Future<Uint8List?> getProfilePhoto({required String accessToken}) {
-    return _client.getBytes('/auth/profile/photo', bearerToken: accessToken);
+    return _client.getBytes(
+      '/auth/profile/photo',
+      bearerToken: accessToken,
+      deduplicate: true,
+    );
   }
 
   @override

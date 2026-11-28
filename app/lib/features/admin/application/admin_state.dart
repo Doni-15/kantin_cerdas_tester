@@ -38,6 +38,7 @@ class AdminApplicationsState {
     this.historyItems = const [],
     this.isLoadingPending = false,
     this.isLoadingHistory = false,
+    this.hasLoaded = false,
     this.isMutating = false,
     this.errorMessage,
     this.mutationErrorMessage,
@@ -47,6 +48,7 @@ class AdminApplicationsState {
   final List<AdminApplicationDto> historyItems;
   final bool isLoadingPending;
   final bool isLoadingHistory;
+  final bool hasLoaded;
   final bool isMutating;
   final String? errorMessage;
   final String? mutationErrorMessage;
@@ -56,6 +58,7 @@ class AdminApplicationsState {
     List<AdminApplicationDto>? historyItems,
     bool? isLoadingPending,
     bool? isLoadingHistory,
+    bool? hasLoaded,
     bool? isMutating,
     Object? errorMessage = _sentinel,
     Object? mutationErrorMessage = _sentinel,
@@ -65,6 +68,7 @@ class AdminApplicationsState {
       historyItems: historyItems ?? this.historyItems,
       isLoadingPending: isLoadingPending ?? this.isLoadingPending,
       isLoadingHistory: isLoadingHistory ?? this.isLoadingHistory,
+      hasLoaded: hasLoaded ?? this.hasLoaded,
       isMutating: isMutating ?? this.isMutating,
       errorMessage: identical(errorMessage, _sentinel)
           ? this.errorMessage

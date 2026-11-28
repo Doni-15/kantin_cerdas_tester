@@ -67,24 +67,28 @@ class CustomerCartState {
   const CustomerCartState({
     this.cart = const CustomerCartDto(),
     this.isLoading = false,
+    this.hasLoaded = false,
     this.isMutating = false,
     this.errorMessage,
   });
 
   final CustomerCartDto cart;
   final bool isLoading;
+  final bool hasLoaded;
   final bool isMutating;
   final String? errorMessage;
 
   CustomerCartState copyWith({
     CustomerCartDto? cart,
     bool? isLoading,
+    bool? hasLoaded,
     bool? isMutating,
     Object? errorMessage = _sentinel,
   }) {
     return CustomerCartState(
       cart: cart ?? this.cart,
       isLoading: isLoading ?? this.isLoading,
+      hasLoaded: hasLoaded ?? this.hasLoaded,
       isMutating: isMutating ?? this.isMutating,
       errorMessage: identical(errorMessage, _sentinel)
           ? this.errorMessage

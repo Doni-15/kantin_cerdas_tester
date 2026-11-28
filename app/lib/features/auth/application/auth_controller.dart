@@ -4,8 +4,10 @@ import 'dart:typed_data';
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:kantin_cerdas/core/cache/kc_account_media_cache.dart';
 import 'package:kantin_cerdas/core/config/app_config.dart';
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
+import 'package:kantin_cerdas/core/network/kc_request_deduplicator.dart';
 import 'package:kantin_cerdas/core/session/kc_auth_refresh_bridge.dart';
 import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
 import 'package:kantin_cerdas/core/storage/kc_session_storage.dart';
@@ -46,6 +48,7 @@ class AuthController extends Notifier<AuthState> {
   Future<String?>? _refreshInFlight;
   int _refreshInFlightEpoch = -1;
   String? _verificationToken;
+  int _inactiveNoticeSeq = 0;
 
   @override
   AuthState build() {
@@ -302,6 +305,7 @@ class AuthController extends Notifier<AuthState> {
       isSubmitting: true,
       errorMessage: null,
       statusMessage: null,
+      inactiveAccountNotice: null,
     );
     try {
       final session = await _repository.login(
@@ -320,6 +324,16 @@ class AuthController extends Notifier<AuthState> {
           screen: AuthScreen.verifyEmail,
           pendingVerificationEmail: cleanEmail,
           errorMessage: error.safeUserMessage,
+        );
+      } else if (error.isAccountInactive) {
+        state = state.copyWith(
+          isSubmitting: false,
+          errorMessage: null,
+          inactiveAccountNotice: AccountInactiveNotice(
+            id: ++_inactiveNoticeSeq,
+            message: error.safeUserMessage,
+            reason: error.safeReason,
+          ),
         );
       } else {
         state = state.copyWith(
@@ -666,6 +680,7 @@ class AuthController extends Notifier<AuthState> {
       isGoogleSubmitting: true,
       errorMessage: null,
       statusMessage: null,
+      inactiveAccountNotice: null,
     );
     try {
       final session = await _repository.exchangeGoogleCode(
@@ -681,10 +696,22 @@ class AuthController extends Notifier<AuthState> {
       await _applyVerifiedSession(session, startEpoch, persist: true);
     } on KcApiException catch (error) {
       if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
-      state = state.copyWith(
-        isGoogleSubmitting: false,
-        errorMessage: error.safeUserMessage,
-      );
+      if (error.isAccountInactive) {
+        state = state.copyWith(
+          isGoogleSubmitting: false,
+          errorMessage: null,
+          inactiveAccountNotice: AccountInactiveNotice(
+            id: ++_inactiveNoticeSeq,
+            message: error.safeUserMessage,
+            reason: error.safeReason,
+          ),
+        );
+      } else {
+        state = state.copyWith(
+          isGoogleSubmitting: false,
+          errorMessage: error.safeUserMessage,
+        );
+      }
     } catch (_) {
       if (!ref.mounted || !_sessionEpoch.isValid(startEpoch)) return;
       state = state.copyWith(
@@ -796,6 +823,16 @@ class AuthController extends Notifier<AuthState> {
       if (refreshedAccount.profileComplete) {
         _sessionEpoch.beginSession(refreshedAccount.id);
       }
+      if (uploadedPhoto != null) {
+        ref
+            .read(kcAccountMediaCacheProvider)
+            .put(
+              envOrigin: _config.apiBaseUrl,
+              accountId: refreshedAccount.id,
+              resourceKey: 'profile_photo',
+              bytes: uploadedPhoto,
+            );
+      }
 
       state = state.copyWith(
         isUploadingPhoto: false,
@@ -865,6 +902,14 @@ class AuthController extends Notifier<AuthState> {
             !_sessionEpoch.isValid(startEpoch)) {
           return;
         }
+        ref
+            .read(kcAccountMediaCacheProvider)
+            .put(
+              envOrigin: _config.apiBaseUrl,
+              accountId: account.id,
+              resourceKey: 'profile_photo',
+              bytes: saved,
+            );
         state = state.copyWith(
           profilePhotoBytes: saved,
           pendingPhotoBytes: null,
@@ -1118,6 +1163,8 @@ class AuthController extends Notifier<AuthState> {
     _refreshInFlightEpoch = -1;
     _installEpoch = null;
     epoch.beginTermination();
+    ref.read(kcAccountMediaCacheProvider).clearAll();
+    ref.read(kcRequestDeduplicatorProvider).clear();
 
     if (ref.mounted) {
       state = state.copyWith(
@@ -1240,6 +1287,11 @@ class AuthController extends Notifier<AuthState> {
     );
   }
 
+  void dismissInactiveAccountNotice() {
+    if (state.inactiveAccountNotice == null) return;
+    state = state.copyWith(inactiveAccountNotice: null);
+  }
+
   void goToLogin() {
     _verificationToken = null;
     state = state.copyWith(
@@ -1248,6 +1300,7 @@ class AuthController extends Notifier<AuthState> {
       forgotPasswordSubmitted: false,
       statusMessage: null,
       errorMessage: null,
+      inactiveAccountNotice: null,
     );
   }
 
@@ -1256,6 +1309,7 @@ class AuthController extends Notifier<AuthState> {
       screen: AuthScreen.registerStep1,
       statusMessage: null,
       errorMessage: null,
+      inactiveAccountNotice: null,
     );
   }
 
@@ -1265,6 +1319,7 @@ class AuthController extends Notifier<AuthState> {
       forgotPasswordSubmitted: false,
       statusMessage: null,
       errorMessage: null,
+      inactiveAccountNotice: null,
     );
   }
 
@@ -1275,6 +1330,7 @@ class AuthController extends Notifier<AuthState> {
           : AuthScreen.login,
       statusMessage: null,
       errorMessage: null,
+      inactiveAccountNotice: null,
     );
   }
 
@@ -1346,27 +1402,53 @@ final authPhotoPreviewProvider = Provider<ImageProvider<Object>?>((ref) {
   return null;
 });
 
-final savedProfilePhotoProvider =
-    FutureProvider.autoDispose<ImageProvider<Object>?>((ref) async {
-      final saved = ref.watch(
-        authControllerProvider.select((s) => s.profilePhotoBytes),
-      );
-      if (saved != null) return MemoryImage(saved);
-      final token = ref.watch(
-        authControllerProvider.select(
-          (s) => s.isLoggingOut ? null : s.session?.accessToken,
-        ),
-      );
-      final hasPhoto = ref.watch(
-        authControllerProvider.select((s) => s.account?.hasPhoto == true),
-      );
-      if (token == null || !hasPhoto) return null;
-      final epoch = ref.read(kcSessionEpochProvider).current;
-      final bytes = await ref
-          .read(authRepositoryProvider)
-          .getProfilePhoto(accessToken: token);
-      if (!ref.mounted || !ref.read(kcSessionEpochProvider).isValid(epoch)) {
-        return null;
-      }
-      return bytes == null ? null : MemoryImage(bytes);
-    });
+final savedProfilePhotoProvider = FutureProvider<ImageProvider<Object>?>((
+  ref,
+) async {
+  final saved = ref.watch(
+    authControllerProvider.select((s) => s.profilePhotoBytes),
+  );
+  if (saved != null) return MemoryImage(saved);
+  final scope = ref.watch(
+    authControllerProvider.select(
+      (s) => s.isLoggingOut
+          ? null
+          : (accountId: s.account?.id, hasPhoto: s.account?.hasPhoto == true),
+    ),
+  );
+  final accountId = scope?.accountId;
+  if (accountId == null || accountId.isEmpty || scope?.hasPhoto != true) {
+    return null;
+  }
+
+  final envOrigin = ref.read(kcAppConfigProvider).apiBaseUrl;
+  final mediaCache = ref.read(kcAccountMediaCacheProvider);
+  final cached = mediaCache.get(
+    envOrigin: envOrigin,
+    accountId: accountId,
+    resourceKey: 'profile_photo',
+  );
+  if (cached != null) return MemoryImage(cached);
+
+  final token = ref.read(authControllerProvider).session?.accessToken;
+  if (token == null || token.isEmpty) return null;
+
+  final epoch = ref.read(kcSessionEpochProvider).current;
+  final bytes = await ref
+      .read(authRepositoryProvider)
+      .getProfilePhoto(accessToken: token);
+  if (!ref.mounted || !ref.read(kcSessionEpochProvider).isValid(epoch)) {
+    return null;
+  }
+  final currentAccountId = ref.read(authControllerProvider).account?.id;
+  if (currentAccountId != accountId || bytes == null || bytes.isEmpty) {
+    return null;
+  }
+  mediaCache.put(
+    envOrigin: envOrigin,
+    accountId: accountId,
+    resourceKey: 'profile_photo',
+    bytes: bytes,
+  );
+  return MemoryImage(bytes);
+});

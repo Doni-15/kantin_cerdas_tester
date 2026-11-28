@@ -156,7 +156,11 @@ class HttpOwnerRepository implements OwnerRepository {
   Future<OwnerDashboardDto> getDashboard({required String bearerToken}) async {
     return OwnerDashboardDto.fromJson(
       _requireMap(
-        await _client.getJson('/owner/dashboard', bearerToken: bearerToken),
+        await _client.getJson(
+          '/owner/dashboard',
+          bearerToken: bearerToken,
+          deduplicate: true,
+        ),
       ),
     );
   }
@@ -165,7 +169,11 @@ class HttpOwnerRepository implements OwnerRepository {
   Future<OwnerStallOverviewDto> getStall({required String bearerToken}) async {
     return OwnerStallOverviewDto.fromJson(
       _requireMap(
-        await _client.getJson('/owner/stall', bearerToken: bearerToken),
+        await _client.getJson(
+          '/owner/stall',
+          bearerToken: bearerToken,
+          deduplicate: true,
+        ),
       ),
     );
   }
@@ -297,7 +305,11 @@ class HttpOwnerRepository implements OwnerRepository {
     required String bearerToken,
   }) async {
     final data = _requireMap(
-      await _client.getJson('/owner/categories', bearerToken: bearerToken),
+      await _client.getJson(
+        '/owner/categories',
+        bearerToken: bearerToken,
+        deduplicate: true,
+      ),
     );
     final raw = (data['items'] is List)
         ? (data['items']! as List).whereType<Map<dynamic, dynamic>>()
@@ -361,6 +373,7 @@ class HttpOwnerRepository implements OwnerRepository {
       await _client.getJson(
         '/owner/menus',
         bearerToken: bearerToken,
+        deduplicate: true,
         queryParameters: <String, String>{
           if (archived != null) 'archived': archived ? 'true' : 'false',
           if (query.trim().isNotEmpty) 'q': query.trim(),
@@ -504,6 +517,7 @@ class HttpOwnerRepository implements OwnerRepository {
         await _client.getJson(
           '/owner/orders',
           bearerToken: bearerToken,
+          deduplicate: true,
           queryParameters: <String, String>{
             'scope': scope,
             if (status != null && status.isNotEmpty) 'status': status,
@@ -542,6 +556,7 @@ class HttpOwnerRepository implements OwnerRepository {
         await _client.getJson(
           '/owner/orders/$orderId',
           bearerToken: bearerToken,
+          deduplicate: true,
         ),
       ),
     );

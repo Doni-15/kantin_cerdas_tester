@@ -4,6 +4,7 @@ class KcApiException implements Exception {
     required this.statusCode,
     required this.code,
     required this.message,
+    this.reason,
     this.isNetworkError = false,
     this.isTimeout = false,
   });
@@ -33,8 +34,15 @@ class KcApiException implements Exception {
   final int statusCode;
   final String code;
   final String message;
+  final String? reason;
   final bool isNetworkError;
   final bool isTimeout;
+
+  String? get safeReason {
+    final trimmed = reason?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    return trimmed;
+  }
 
   bool get isUnauthorized =>
       statusCode == 401 ||

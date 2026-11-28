@@ -13,10 +13,29 @@ bool _isEpochActive(Ref ref, int capturedEpoch) =>
     ref.mounted && ref.read(kcSessionEpochProvider).isValid(capturedEpoch);
 
 class OwnerDashboardController extends Notifier<OwnerDashboardState> {
+  DateTime? _lastLoadedAt;
+
   @override
-  OwnerDashboardState build() => const OwnerDashboardState();
+  OwnerDashboardState build() {
+    _lastLoadedAt = null;
+    return const OwnerDashboardState();
+  }
 
   OwnerRepository get _repo => ref.read(ownerRepositoryProvider);
+
+  Future<void> ensureLoaded({
+    Duration staleAfter = const Duration(seconds: 30),
+    String? bearerToken,
+  }) async {
+    final loadedAt = _lastLoadedAt;
+    if (loadedAt != null &&
+        state.dashboard != null &&
+        state.errorMessage == null &&
+        DateTime.now().difference(loadedAt) < staleAfter) {
+      return;
+    }
+    await loadDashboard(bearerToken: bearerToken);
+  }
 
   Future<void> loadDashboard({String? bearerToken}) async {
     final epoch = ref.read(kcSessionEpochProvider);
@@ -28,12 +47,19 @@ class OwnerDashboardController extends Notifier<OwnerDashboardState> {
     try {
       final data = await _repo.getDashboard(bearerToken: token);
       if (!_isEpochActive(ref, capturedEpoch)) return;
+      _lastLoadedAt = DateTime.now();
       state = state.copyWith(dashboard: data, isLoading: false);
     } on KcApiException catch (error) {
       if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         isLoading: false,
         errorMessage: error.safeUserMessage,
+      );
+    } catch (_) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Gagal memuat dashboard kantin. Coba lagi.',
       );
     }
   }
@@ -161,6 +187,7 @@ class OwnerDashboardController extends Notifier<OwnerDashboardState> {
 
   void _applyOverview(OwnerStallOverviewDto overview) {
     final prev = state.dashboard;
+    _lastLoadedAt = DateTime.now();
     state = state.copyWith(
       isMutating: false,
       dashboard: OwnerDashboardDto(
@@ -175,10 +202,28 @@ class OwnerDashboardController extends Notifier<OwnerDashboardState> {
 }
 
 class OwnerCategoriesController extends Notifier<OwnerCategoriesState> {
+  DateTime? _lastLoadedAt;
+
   @override
-  OwnerCategoriesState build() => const OwnerCategoriesState();
+  OwnerCategoriesState build() {
+    _lastLoadedAt = null;
+    return const OwnerCategoriesState();
+  }
 
   OwnerRepository get _repo => ref.read(ownerRepositoryProvider);
+
+  Future<void> ensureLoaded({
+    Duration staleAfter = const Duration(seconds: 60),
+    String? bearerToken,
+  }) async {
+    final loadedAt = _lastLoadedAt;
+    if (loadedAt != null &&
+        state.errorMessage == null &&
+        DateTime.now().difference(loadedAt) < staleAfter) {
+      return;
+    }
+    await loadCategories(bearerToken: bearerToken);
+  }
 
   Future<void> loadCategories({String? bearerToken}) async {
     final epoch = ref.read(kcSessionEpochProvider);
@@ -190,6 +235,7 @@ class OwnerCategoriesController extends Notifier<OwnerCategoriesState> {
     try {
       final items = await _repo.listCategories(bearerToken: token);
       if (!_isEpochActive(ref, capturedEpoch)) return;
+      _lastLoadedAt = DateTime.now();
       state = state.copyWith(items: items, isLoading: false);
     } on KcApiException catch (error) {
       if (!_isEpochActive(ref, capturedEpoch)) return;
@@ -282,10 +328,32 @@ class OwnerCategoriesController extends Notifier<OwnerCategoriesState> {
 }
 
 class OwnerMenusController extends Notifier<OwnerMenusState> {
+  DateTime? _lastLoadedAt;
+  String? _lastQuery;
+
   @override
-  OwnerMenusState build() => const OwnerMenusState();
+  OwnerMenusState build() {
+    _lastLoadedAt = null;
+    _lastQuery = null;
+    return const OwnerMenusState();
+  }
 
   OwnerRepository get _repo => ref.read(ownerRepositoryProvider);
+
+  Future<void> ensureLoaded({
+    String query = '',
+    Duration staleAfter = const Duration(seconds: 60),
+    String? bearerToken,
+  }) async {
+    final loadedAt = _lastLoadedAt;
+    if (loadedAt != null &&
+        _lastQuery == query &&
+        state.errorMessage == null &&
+        DateTime.now().difference(loadedAt) < staleAfter) {
+      return;
+    }
+    await loadMenus(query: query, bearerToken: bearerToken);
+  }
 
   Future<void> loadMenus({String query = '', String? bearerToken}) async {
     final epoch = ref.read(kcSessionEpochProvider);
@@ -300,6 +368,8 @@ class OwnerMenusController extends Notifier<OwnerMenusState> {
         _repo.listMenus(bearerToken: token, archived: true, query: query),
       ]);
       if (!_isEpochActive(ref, capturedEpoch)) return;
+      _lastLoadedAt = DateTime.now();
+      _lastQuery = query;
       state = state.copyWith(
         activeMenus: results[0],
         archivedMenus: results[1],
@@ -447,8 +517,13 @@ class OwnerMenusController extends Notifier<OwnerMenusState> {
 }
 
 class OwnerOrdersController extends Notifier<OwnerOrdersState> {
+  DateTime? _lastLoadedAt;
+
   @override
-  OwnerOrdersState build() => const OwnerOrdersState();
+  OwnerOrdersState build() {
+    _lastLoadedAt = null;
+    return const OwnerOrdersState();
+  }
 
   OwnerRepository get _repo => ref.read(ownerRepositoryProvider);
 
@@ -458,6 +533,20 @@ class OwnerOrdersController extends Notifier<OwnerOrdersState> {
 
   void clearLookup() {
     state = state.copyWith(lookupResult: null, lookupError: null);
+  }
+
+  Future<void> ensureLoaded({
+    Duration staleAfter = const Duration(seconds: 20),
+    String? bearerToken,
+  }) async {
+    final loadedAt = _lastLoadedAt;
+    if (loadedAt != null &&
+        state.hasLoaded &&
+        state.errorMessage == null &&
+        DateTime.now().difference(loadedAt) < staleAfter) {
+      return;
+    }
+    await loadOrders(bearerToken: bearerToken);
   }
 
   Future<void> loadOrders({String? bearerToken}) async {
@@ -477,11 +566,13 @@ class OwnerOrdersController extends Notifier<OwnerOrdersState> {
         _repo.listOrders(bearerToken: token, scope: 'history'),
       ]);
       if (!_isEpochActive(ref, capturedEpoch)) return;
+      _lastLoadedAt = DateTime.now();
       state = state.copyWith(
         activeOrders: results[0].items,
         historyOrders: results[1].items,
         isLoadingActive: false,
         isLoadingHistory: false,
+        hasLoaded: true,
       );
     } on KcApiException catch (error) {
       if (!_isEpochActive(ref, capturedEpoch)) return;
@@ -489,6 +580,13 @@ class OwnerOrdersController extends Notifier<OwnerOrdersState> {
         isLoadingActive: false,
         isLoadingHistory: false,
         errorMessage: error.safeUserMessage,
+      );
+    } catch (_) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
+      state = state.copyWith(
+        isLoadingActive: false,
+        isLoadingHistory: false,
+        errorMessage: 'Gagal memuat pesanan kantin. Coba lagi.',
       );
     }
   }

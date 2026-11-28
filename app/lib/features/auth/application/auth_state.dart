@@ -26,6 +26,19 @@ enum ResetPasswordViewState {
 
 const Object _sentinel = Object();
 
+/// Pemberitahuan terstruktur saat login ditolak karena akun dinonaktifkan Admin.
+class AccountInactiveNotice {
+  const AccountInactiveNotice({
+    required this.id,
+    required this.message,
+    this.reason,
+  });
+
+  final int id;
+  final String message;
+  final String? reason;
+}
+
 /// State tunggal alur autentikasi yang dikelola [AuthController].
 ///
 /// Role (`account.role`) dan status profil/verifikasi selalu berasal dari
@@ -55,6 +68,7 @@ class AuthState {
     this.usingGoogleDefaultPhoto = false,
     this.statusMessage,
     this.errorMessage,
+    this.inactiveAccountNotice,
   });
 
   factory AuthState.initial() => const AuthState();
@@ -82,6 +96,7 @@ class AuthState {
   final bool usingGoogleDefaultPhoto;
   final String? statusMessage;
   final String? errorMessage;
+  final AccountInactiveNotice? inactiveAccountNotice;
 
   bool get isAuthenticated =>
       screen == AuthScreen.authenticated &&
@@ -115,6 +130,7 @@ class AuthState {
     bool? usingGoogleDefaultPhoto,
     Object? statusMessage = _sentinel,
     Object? errorMessage = _sentinel,
+    Object? inactiveAccountNotice = _sentinel,
   }) {
     return AuthState(
       screen: screen ?? this.screen,
@@ -167,6 +183,9 @@ class AuthState {
       errorMessage: identical(errorMessage, _sentinel)
           ? this.errorMessage
           : errorMessage as String?,
+      inactiveAccountNotice: identical(inactiveAccountNotice, _sentinel)
+          ? this.inactiveAccountNotice
+          : inactiveAccountNotice as AccountInactiveNotice?,
     );
   }
 }

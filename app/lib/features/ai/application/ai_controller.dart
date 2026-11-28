@@ -1,30 +1,84 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:kantin_cerdas/core/config/app_config.dart';
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
 import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
 import 'package:kantin_cerdas/features/ai/application/ai_state.dart';
 import 'package:kantin_cerdas/features/ai/data/repositories/ai_repository.dart';
+import 'package:kantin_cerdas/features/ai/data/storage/kc_ai_chat_storage.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
 
 String? _readBearer(Ref ref) =>
     ref.read(authControllerProvider).session?.accessToken;
+
+String? _readAccountId(Ref ref) => ref.read(authControllerProvider).account?.id;
 
 /// Controller AI Food Assistant (`UI-AI-001`, `AI-001`..`AI-006B`).
 /// Sepenuhnya read-only terhadap katalog: tidak memiliki aksi tambah keranjang
 /// atau checkout otomatis (`AI-005`).
 class AiAssistantController extends Notifier<AiAssistantState> {
   int _seq = 0;
+  DateTime? _statusLoadedAt;
+  String? _hydratedAccountId;
 
   @override
-  AiAssistantState build() => const AiAssistantState();
+  AiAssistantState build() {
+    _statusLoadedAt = null;
+    _hydratedAccountId = null;
+    return const AiAssistantState();
+  }
 
   AiRepository get _repo => ref.read(aiRepositoryProvider);
   KcSessionEpoch get _epoch => ref.read(kcSessionEpochProvider);
+  KcAiChatStorage get _storage => ref.read(kcAiChatStorageProvider);
+  String get _envOrigin => ref.read(kcAppConfigProvider).apiBaseUrl;
 
-  bool _isEpochActive(int capturedEpoch) =>
-      ref.mounted && _epoch.isValid(capturedEpoch);
+  bool _isEpochActive(int capturedEpoch, {String? expectedAccountId}) =>
+      ref.mounted &&
+      _epoch.isValid(capturedEpoch, expectedAccountId: expectedAccountId);
 
   String _nextId(String prefix) => '$prefix-${++_seq}';
+
+  /// Memulihkan riwayat percakapan lokal untuk [accountId] tanpa mengirim ulang
+  /// pesan ke backend dan tanpa memalsukan `verifiedQuota`.
+  Future<void> restoreHistoryForAccount(String accountId) async {
+    final cleanId = accountId.trim();
+    if (cleanId.isEmpty ||
+        _epoch.isTerminating ||
+        _hydratedAccountId == cleanId) {
+      return;
+    }
+    final capturedEpoch = _epoch.current;
+    final stored = await _storage.readMessages(
+      envOrigin: _envOrigin,
+      accountId: cleanId,
+    );
+    if (!_isEpochActive(capturedEpoch)) return;
+    final currentAccountId = _readAccountId(ref);
+    if (currentAccountId != null && currentAccountId != cleanId) return;
+    _hydratedAccountId = cleanId;
+    if (state.messages.isEmpty && stored.isNotEmpty) {
+      if (stored.length > _seq) _seq = stored.length;
+      state = state.copyWith(messages: stored);
+    }
+  }
+
+  /// Memuat status AI hanya jika belum ada atau melewati [staleAfter].
+  Future<void> ensureStatusLoaded({
+    Duration staleAfter = const Duration(seconds: 60),
+    String? bearerToken,
+  }) async {
+    final loadedAt = _statusLoadedAt;
+    if (loadedAt != null &&
+        state.statusSnapshot != null &&
+        state.errorMessage == null &&
+        DateTime.now().difference(loadedAt) < staleAfter) {
+      return;
+    }
+    await loadStatus(bearerToken: bearerToken);
+  }
 
   /// Memuat status & kuota AI terverifikasi dari `GET /v1/ai/status`.
   Future<void> loadStatus({String? bearerToken}) async {
@@ -36,6 +90,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     try {
       final status = await _repo.getStatus(bearerToken: token);
       if (!_isEpochActive(capturedEpoch)) return;
+      _statusLoadedAt = DateTime.now();
       state = state.copyWith(
         statusSnapshot: status,
         verifiedQuota: status.quota ?? state.verifiedQuota,
@@ -55,6 +110,30 @@ class AiAssistantController extends Notifier<AiAssistantState> {
         errorMessage: 'Gagal memuat status Food Assistant.',
       );
     }
+  }
+
+  /// Menghapus seluruh riwayat percakapan lokal untuk akun aktif.
+  Future<void> clearHistory({String? accountId}) async {
+    final targetId = (accountId ?? _readAccountId(ref) ?? _hydratedAccountId)
+        ?.trim();
+    state = state.copyWith(messages: const [], errorMessage: null);
+    if (targetId != null && targetId.isNotEmpty) {
+      await _storage.clearAccount(envOrigin: _envOrigin, accountId: targetId);
+    }
+  }
+
+  Future<void> _persistHistory(int capturedEpoch, String? accountId) async {
+    final cleanId = accountId?.trim();
+    if (cleanId == null || cleanId.isEmpty) return;
+    if (!_isEpochActive(capturedEpoch)) return;
+    final currentAccountId = _readAccountId(ref);
+    if (currentAccountId != null && currentAccountId != cleanId) return;
+    final snapshot = List<AiChatMessage>.of(state.messages);
+    await _storage.writeMessages(
+      envOrigin: _envOrigin,
+      accountId: cleanId,
+      messages: snapshot,
+    );
   }
 
   /// Mengirim pertanyaan ke `POST /v1/ai/chat`.
@@ -78,6 +157,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     }
 
     final capturedEpoch = _epoch.current;
+    final accountId = _readAccountId(ref);
     final userMessage = AiChatMessage(
       id: _nextId('user'),
       sender: AiMessageSender.user,
@@ -110,11 +190,19 @@ class AiAssistantController extends Notifier<AiAssistantState> {
         fallbackReason: result.fallbackReason,
         hasUncertaintyNotice: result.hasUncertaintyNotice,
       );
+      final nextMessages = [...state.messages, assistantMessage];
+      final boundedMessages =
+          nextMessages.length > SecureKcAiChatStorage.maxMessages
+          ? nextMessages.sublist(
+              nextMessages.length - SecureKcAiChatStorage.maxMessages,
+            )
+          : nextMessages;
       state = state.copyWith(
         isSending: false,
         verifiedQuota: result.quota ?? state.verifiedQuota,
-        messages: [...state.messages, assistantMessage],
+        messages: boundedMessages,
       );
+      unawaited(_persistHistory(capturedEpoch, accountId));
       return true;
     } on KcApiException catch (error) {
       if (!_isEpochActive(capturedEpoch)) return false;
@@ -150,6 +238,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     if (token == null || token.isEmpty) return false;
 
     final capturedEpoch = _epoch.current;
+    final accountId = _readAccountId(ref);
     final userMessage = AiChatMessage(
       id: _nextId('user'),
       sender: AiMessageSender.user,
@@ -183,11 +272,19 @@ class AiAssistantController extends Notifier<AiAssistantState> {
         fallbackUsed: true,
         fallbackReason: 'catalog_fallback',
       );
+      final nextMessages = [...state.messages, assistantMessage];
+      final boundedMessages =
+          nextMessages.length > SecureKcAiChatStorage.maxMessages
+          ? nextMessages.sublist(
+              nextMessages.length - SecureKcAiChatStorage.maxMessages,
+            )
+          : nextMessages;
       state = state.copyWith(
         isSending: false,
         verifiedQuota: rec.quota ?? state.verifiedQuota,
-        messages: [...state.messages, assistantMessage],
+        messages: boundedMessages,
       );
+      unawaited(_persistHistory(capturedEpoch, accountId));
       return true;
     } on KcApiException catch (error) {
       if (!_isEpochActive(capturedEpoch)) return false;

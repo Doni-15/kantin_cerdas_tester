@@ -14,12 +14,32 @@ bool _isEpochActive(Ref ref, int capturedEpoch) =>
     ref.mounted && ref.read(kcSessionEpochProvider).isValid(capturedEpoch);
 
 class CustomerHomeController extends Notifier<CustomerHomeState> {
+  DateTime? _lastLoadedAt;
+
   @override
-  CustomerHomeState build() => const CustomerHomeState();
+  CustomerHomeState build() {
+    _lastLoadedAt = null;
+    return const CustomerHomeState();
+  }
+
   CustomerRepository get _repo => ref.read(customerRepositoryProvider);
 
   void setFilter(CustomerStallFilter filter) {
     state = state.copyWith(filter: filter);
+  }
+
+  Future<void> ensureLoaded({
+    Duration staleAfter = const Duration(seconds: 60),
+    String? bearerToken,
+  }) async {
+    final loadedAt = _lastLoadedAt;
+    if (loadedAt != null &&
+        state.hasLoaded &&
+        state.errorMessage == null &&
+        DateTime.now().difference(loadedAt) < staleAfter) {
+      return;
+    }
+    await loadStalls(bearerToken: bearerToken);
   }
 
   Future<void> loadStalls({String? bearerToken}) async {
@@ -32,6 +52,7 @@ class CustomerHomeController extends Notifier<CustomerHomeState> {
     try {
       final page = await _repo.listStalls(bearerToken: token, limit: 40);
       if (!_isEpochActive(ref, capturedEpoch)) return;
+      _lastLoadedAt = DateTime.now();
       state = state.copyWith(
         stalls: page.items,
         isLoading: false,
@@ -55,10 +76,29 @@ class CustomerHomeController extends Notifier<CustomerHomeState> {
 }
 
 class CustomerCartController extends Notifier<CustomerCartState> {
+  DateTime? _lastLoadedAt;
+
   @override
-  CustomerCartState build() => const CustomerCartState();
+  CustomerCartState build() {
+    _lastLoadedAt = null;
+    return const CustomerCartState();
+  }
 
   CustomerRepository get _repo => ref.read(customerRepositoryProvider);
+
+  Future<void> ensureLoaded({
+    Duration staleAfter = const Duration(seconds: 20),
+    String? bearerToken,
+  }) async {
+    final loadedAt = _lastLoadedAt;
+    if (loadedAt != null &&
+        state.hasLoaded &&
+        state.errorMessage == null &&
+        DateTime.now().difference(loadedAt) < staleAfter) {
+      return;
+    }
+    await loadCart(bearerToken: bearerToken);
+  }
 
   Future<void> loadCart({String? bearerToken}) async {
     final epoch = ref.read(kcSessionEpochProvider);
@@ -70,7 +110,13 @@ class CustomerCartController extends Notifier<CustomerCartState> {
     try {
       final cart = await _repo.getCart(bearerToken: token);
       if (!_isEpochActive(ref, capturedEpoch)) return;
-      state = state.copyWith(cart: cart, isLoading: false, errorMessage: null);
+      _lastLoadedAt = DateTime.now();
+      state = state.copyWith(
+        cart: cart,
+        isLoading: false,
+        hasLoaded: true,
+        errorMessage: null,
+      );
     } on KcApiException catch (error) {
       if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
@@ -120,8 +166,10 @@ class CustomerCartController extends Notifier<CustomerCartState> {
       if (!_isEpochActive(ref, capturedEpoch)) {
         return const CartAddOutcome(status: CartAddStatus.failed);
       }
+      _lastLoadedAt = DateTime.now();
       state = state.copyWith(
         cart: updated,
+        hasLoaded: true,
         isMutating: false,
         errorMessage: null,
       );
@@ -248,7 +296,8 @@ class CustomerCartController extends Notifier<CustomerCartState> {
   }
 
   void applyCart(CustomerCartDto cart) {
-    state = state.copyWith(cart: cart, errorMessage: null);
+    _lastLoadedAt = DateTime.now();
+    state = state.copyWith(cart: cart, hasLoaded: true, errorMessage: null);
   }
 }
 
@@ -570,10 +619,45 @@ class CustomerSearchController extends Notifier<CustomerSearchState> {
 }
 
 class CustomerOrdersController extends Notifier<CustomerOrdersState> {
+  DateTime? _activeLoadedAt;
+  DateTime? _historyLoadedAt;
+
   @override
-  CustomerOrdersState build() => const CustomerOrdersState();
+  CustomerOrdersState build() {
+    _activeLoadedAt = null;
+    _historyLoadedAt = null;
+    return const CustomerOrdersState();
+  }
 
   CustomerRepository get _repo => ref.read(customerRepositoryProvider);
+
+  Future<void> ensureActiveLoaded({
+    Duration staleAfter = const Duration(seconds: 20),
+    String? bearerToken,
+  }) async {
+    final loadedAt = _activeLoadedAt;
+    if (loadedAt != null &&
+        state.hasLoadedActive &&
+        state.errorMessage == null &&
+        DateTime.now().difference(loadedAt) < staleAfter) {
+      return;
+    }
+    await loadActive(bearerToken: bearerToken);
+  }
+
+  Future<void> ensureHistoryLoaded({
+    Duration staleAfter = const Duration(seconds: 20),
+    String? bearerToken,
+  }) async {
+    final loadedAt = _historyLoadedAt;
+    if (loadedAt != null &&
+        state.hasLoadedHistory &&
+        state.errorMessage == null &&
+        DateTime.now().difference(loadedAt) < staleAfter) {
+      return;
+    }
+    await loadHistory(bearerToken: bearerToken);
+  }
 
   Future<void> loadActive({String? bearerToken}) async {
     final epoch = ref.read(kcSessionEpochProvider);
@@ -585,6 +669,7 @@ class CustomerOrdersController extends Notifier<CustomerOrdersState> {
     try {
       final res = await _repo.listOrders(bearerToken: token, scope: 'active');
       if (!_isEpochActive(ref, capturedEpoch)) return;
+      _activeLoadedAt = DateTime.now();
       state = state.copyWith(
         activeOrders: res.items,
         isLoadingActive: false,
@@ -595,6 +680,12 @@ class CustomerOrdersController extends Notifier<CustomerOrdersState> {
       state = state.copyWith(
         isLoadingActive: false,
         errorMessage: error.safeUserMessage,
+      );
+    } catch (_) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
+      state = state.copyWith(
+        isLoadingActive: false,
+        errorMessage: 'Gagal memuat pesanan aktif. Coba lagi.',
       );
     }
   }
@@ -609,6 +700,7 @@ class CustomerOrdersController extends Notifier<CustomerOrdersState> {
     try {
       final res = await _repo.listOrders(bearerToken: token, scope: 'history');
       if (!_isEpochActive(ref, capturedEpoch)) return;
+      _historyLoadedAt = DateTime.now();
       state = state.copyWith(
         historyOrders: res.items,
         isLoadingHistory: false,
@@ -619,6 +711,12 @@ class CustomerOrdersController extends Notifier<CustomerOrdersState> {
       state = state.copyWith(
         isLoadingHistory: false,
         errorMessage: error.safeUserMessage,
+      );
+    } catch (_) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
+      state = state.copyWith(
+        isLoadingHistory: false,
+        errorMessage: 'Gagal memuat riwayat pesanan. Coba lagi.',
       );
     }
   }
@@ -654,11 +752,29 @@ class CustomerOrdersController extends Notifier<CustomerOrdersState> {
 
 class CustomerOwnerApplicationController
     extends Notifier<CustomerOwnerApplicationState> {
+  DateTime? _lastLoadedAt;
+
   @override
-  CustomerOwnerApplicationState build() =>
-      const CustomerOwnerApplicationState();
+  CustomerOwnerApplicationState build() {
+    _lastLoadedAt = null;
+    return const CustomerOwnerApplicationState();
+  }
 
   CustomerRepository get _repo => ref.read(customerRepositoryProvider);
+
+  Future<void> ensureLoaded({
+    Duration staleAfter = const Duration(seconds: 60),
+    String? bearerToken,
+  }) async {
+    final loadedAt = _lastLoadedAt;
+    if (loadedAt != null &&
+        state.data != null &&
+        state.errorMessage == null &&
+        DateTime.now().difference(loadedAt) < staleAfter) {
+      return;
+    }
+    await loadState(bearerToken: bearerToken);
+  }
 
   Future<void> loadState({String? bearerToken}) async {
     final epoch = ref.read(kcSessionEpochProvider);
@@ -670,12 +786,19 @@ class CustomerOwnerApplicationController
     try {
       final res = await _repo.getOwnerApplicationState(bearerToken: token);
       if (!_isEpochActive(ref, capturedEpoch)) return;
+      _lastLoadedAt = DateTime.now();
       state = state.copyWith(data: res, isLoading: false, errorMessage: null);
     } on KcApiException catch (error) {
       if (!_isEpochActive(ref, capturedEpoch)) return;
       state = state.copyWith(
         isLoading: false,
         errorMessage: error.safeUserMessage,
+      );
+    } catch (_) {
+      if (!_isEpochActive(ref, capturedEpoch)) return;
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Gagal memuat status pengajuan. Coba lagi.',
       );
     }
   }

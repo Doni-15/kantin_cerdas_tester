@@ -14,6 +14,7 @@ import 'package:kantin_cerdas/features/auth/presentation/pages/auth_flow_page.da
 import 'package:kantin_cerdas/features/auth/presentation/pages/login_page.dart';
 import 'package:kantin_cerdas/features/auth/presentation/pages/register_step2_page.dart';
 import 'package:kantin_cerdas/features/auth/presentation/pages/verify_email_page.dart';
+import 'package:kantin_cerdas/features/auth/presentation/widgets/account_inactive_sheet.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
 typedef _StubHandler =
@@ -57,7 +58,12 @@ KcHttpResponse _jsonOk(Object? data, {int statusCode = 200}) {
   );
 }
 
-KcHttpResponse _jsonErr(int statusCode, String code, String message) {
+KcHttpResponse _jsonErr(
+  int statusCode,
+  String code,
+  String message, {
+  String? reason,
+}) {
   return KcHttpResponse(
     statusCode: statusCode,
     headers: const {'content-type': 'application/json'},
@@ -65,7 +71,7 @@ KcHttpResponse _jsonErr(int statusCode, String code, String message) {
       utf8.encode(
         jsonEncode({
           'success': false,
-          'error': {'code': code, 'message': message},
+          'error': {'code': code, 'message': message, 'reason': ?reason},
         }),
       ),
     ),
@@ -375,6 +381,154 @@ void main() {
       expect(find.byType(VerifyEmailPage), findsOneWidget);
       expect(find.text('budi@kampus.ac.id'), findsOneWidget);
       expect(find.byType(RegisterStep2Page), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'ACCOUNT_INACTIVE memunculkan bottom sheet Akun Dinonaktifkan + alasan, tidak menampilkan pesan kredensial salah, dan menjaga email saat ditutup',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      String? currentReason = 'Pelanggaran tata tertib kantin kampus.';
+      final storage = InMemoryKcSessionStorage();
+      final transport = _FakeTransport((method, uri, headers, body) {
+        if (method == 'POST' && uri.path == '/v1/auth/login') {
+          return _jsonErr(
+            403,
+            'ACCOUNT_INACTIVE',
+            'Akun ini sedang dinonaktifkan dan tidak dapat digunakan untuk masuk.',
+            reason: currentReason,
+          );
+        }
+        return _jsonErr(404, 'ROUTE_NOT_FOUND', 'Not found');
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            kcHttpTransportProvider.overrideWithValue(transport),
+            kcSessionStorageProvider.overrideWithValue(storage),
+          ],
+          child: MaterialApp(
+            theme: KcTheme.light,
+            darkTheme: KcTheme.dark,
+            home: const AuthFlowPage(),
+          ),
+        ),
+      );
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'nonaktif@kampus.ac.id');
+      await tester.enterText(fields.at(1), 'passwordBenar123');
+      await tester.tap(find.text('Masuk'));
+      await tester.pumpAndSettle();
+
+      // Sheet muncul dengan judul, pesan utama, alasan, dan tombol Mengerti >= 48dp
+      expect(find.byType(AccountInactiveSheet), findsOneWidget);
+      expect(find.text('Akun Dinonaktifkan'), findsOneWidget);
+      expect(
+        find.text(
+          'Akun ini sedang dinonaktifkan dan tidak dapat digunakan untuk masuk.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Alasan: Pelanggaran tata tertib kantin kampus.'),
+        findsOneWidget,
+      );
+      expect(find.text('Mengerti'), findsOneWidget);
+      expect(
+        find.textContaining('Email atau password tidak sesuai'),
+        findsNothing,
+      );
+
+      final acknowledgeButton = find.ancestor(
+        of: find.text('Mengerti'),
+        matching: find.byType(FilledButton),
+      );
+      expect(
+        tester.getSize(acknowledgeButton).height,
+        greaterThanOrEqualTo(KcSizes.minimumTouchTarget),
+      );
+
+      // Tutup sheet -> kembali ke LoginPage dengan input email tetap terjaga
+      await tester.tap(find.text('Mengerti'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountInactiveSheet), findsNothing);
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).first)
+            .controller
+            .text,
+        'nonaktif@kampus.ac.id',
+      );
+
+      // Submit ulang tanpa alasan -> sheet muncul kembali tanpa blok Alasan:
+      currentReason = null;
+      await tester.tap(find.text('Masuk'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountInactiveSheet), findsOneWidget);
+      expect(find.text('Akun Dinonaktifkan'), findsOneWidget);
+      expect(find.textContaining('Alasan:'), findsNothing);
+
+      await tester.tap(find.text('Mengerti'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountInactiveSheet), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'AccountInactiveSheet merender rapi di Light & Dark mode serta layar sempit 320dp text scale 1.5x',
+    (WidgetTester tester) async {
+      final scenarios =
+          <({String name, ThemeData theme, Size size, double scale})>[
+            (
+              name: 'Light 320dp',
+              theme: KcTheme.light,
+              size: const Size(320, 568),
+              scale: 1.0,
+            ),
+            (
+              name: 'Dark 320dp + text scale 1.5x',
+              theme: KcTheme.dark,
+              size: const Size(320, 640),
+              scale: 1.5,
+            ),
+          ];
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final s in scenarios) {
+        tester.view.physicalSize = s.size;
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: s.theme,
+            home: MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(s.scale)),
+              child: const Scaffold(
+                body: AccountInactiveSheet(
+                  reason: 'Akun melanggar ketentuan penggunaan aplikasi.',
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: s.name);
+        expect(find.text('Akun Dinonaktifkan'), findsOneWidget);
+        expect(
+          find.text('Alasan: Akun melanggar ketentuan penggunaan aplikasi.'),
+          findsOneWidget,
+        );
+        expect(find.text('Mengerti'), findsOneWidget);
+      }
     },
   );
 }

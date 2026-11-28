@@ -80,7 +80,11 @@ class HttpAdminRepository implements AdminRepository {
   }) async {
     return AdminDashboardSummaryDto.fromJson(
       _requireMap(
-        await _client.getJson('/admin/dashboard', bearerToken: bearerToken),
+        await _client.getJson(
+          '/admin/dashboard',
+          bearerToken: bearerToken,
+          deduplicate: true,
+        ),
       ),
     );
   }
@@ -96,6 +100,7 @@ class HttpAdminRepository implements AdminRepository {
       await _client.getJson(
         '/admin/applications',
         bearerToken: bearerToken,
+        deduplicate: true,
         queryParameters: <String, String>{
           'scope': scope,
           'limit': '$limit',
@@ -118,6 +123,7 @@ class HttpAdminRepository implements AdminRepository {
         await _client.getJson(
           '/admin/applications/$applicationId',
           bearerToken: bearerToken,
+          deduplicate: true,
         ),
       ),
     );
@@ -160,6 +166,7 @@ class HttpAdminRepository implements AdminRepository {
       await _client.getJson(
         '/admin/users',
         bearerToken: bearerToken,
+        deduplicate: true,
         queryParameters: <String, String>{
           if (role != null && role.isNotEmpty) 'role': role,
           if (status != null && status.isNotEmpty) 'status': status,
@@ -179,7 +186,11 @@ class HttpAdminRepository implements AdminRepository {
   }) async {
     return AdminUserDto.fromJson(
       _requireMap(
-        await _client.getJson('/admin/users/$userId', bearerToken: bearerToken),
+        await _client.getJson(
+          '/admin/users/$userId',
+          bearerToken: bearerToken,
+          deduplicate: true,
+        ),
       ),
     );
   }
@@ -219,6 +230,7 @@ class HttpAdminRepository implements AdminRepository {
       await _client.getJson(
         '/admin/stalls',
         bearerToken: bearerToken,
+        deduplicate: true,
         queryParameters: <String, String>{
           if (trimmedQuery.isNotEmpty) 'q': trimmedQuery,
           'limit': '$limit',
@@ -239,6 +251,7 @@ class HttpAdminRepository implements AdminRepository {
         await _client.getJson(
           '/admin/stalls/$stallId',
           bearerToken: bearerToken,
+          deduplicate: true,
         ),
       ),
     );
@@ -255,6 +268,7 @@ class HttpAdminRepository implements AdminRepository {
       await _client.getJson(
         '/admin/action-logs',
         bearerToken: bearerToken,
+        deduplicate: true,
         queryParameters: <String, String>{
           if (targetUserId != null && targetUserId.isNotEmpty)
             'target_user_id': targetUserId,

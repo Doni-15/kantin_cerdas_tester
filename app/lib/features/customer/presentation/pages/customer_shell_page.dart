@@ -61,12 +61,12 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
       if (!mounted) return;
       if (_currentTab == CustomerRootTab.orders) {
         final controller = ref.read(customerOrdersControllerProvider.notifier);
-        controller.loadActive();
-        controller.loadHistory();
+        controller.ensureActiveLoaded();
+        controller.ensureHistoryLoaded();
       } else if (_currentTab == CustomerRootTab.profile) {
         ref
             .read(customerOwnerApplicationControllerProvider.notifier)
-            .loadState();
+            .ensureLoaded();
       }
     });
   }
