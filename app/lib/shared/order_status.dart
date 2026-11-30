@@ -1,7 +1,5 @@
 import 'package:kantin_cerdas/shared/utils/kc_status_tone.dart';
 
-/// Seluruh 9 status pesanan resmi (3 aktif + 6 terminal termasuk `Gagal Diambil`,
-/// ORDER-001 s.d. ORDER-017A + amendemen ORDER-013B).
 enum KcOrderStatus {
   menungguKonfirmasi('menunggu_konfirmasi', 'Menunggu Konfirmasi', true),
   diproses('diproses', 'Diproses', true),
@@ -20,14 +18,12 @@ enum KcOrderStatus {
   final bool isActive;
 
   bool get isTerminal => !isActive;
-
-  /// Barcode Code 128 HANYA boleh ditampilkan pada status `Siap Diambil`.
   bool get showsBarcode => this == KcOrderStatus.siapDiambil;
 
   bool get showsReason =>
-      this == KcOrderStatus.ditolak ||
-      this == KcOrderStatus.gagalDipenuhi ||
-      this == KcOrderStatus.gagalDiambil;
+    this == KcOrderStatus.ditolak ||
+    this == KcOrderStatus.gagalDipenuhi ||
+    this == KcOrderStatus.gagalDiambil;
 
   KcStatusTone get statusTone => switch (this) {
     KcOrderStatus.menungguKonfirmasi => KcStatusTone.waiting,
@@ -50,7 +46,6 @@ enum KcOrderStatus {
   }
 }
 
-/// Status pembayaran resmi (`Lunas` hanya untuk pesanan `Selesai`).
 enum KcPaymentStatus {
   belumLunas('belum_lunas', 'Belum Lunas'),
   lunas('lunas', 'Lunas');

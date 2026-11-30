@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// Input pencarian terpisah dengan ikon cari dan tombol hapus teks.
 class KcSearchField extends StatefulWidget {
   const KcSearchField({
     super.key,
@@ -31,9 +29,7 @@ class KcSearchField extends StatefulWidget {
 
 class _KcSearchFieldState extends State<KcSearchField> {
   TextEditingController? _internalController;
-
-  TextEditingController get _effectiveController =>
-      widget.controller ?? _internalController!;
+  TextEditingController get _effectiveController => widget.controller ?? _internalController!;
 
   @override
   void initState() {
@@ -50,10 +46,12 @@ class _KcSearchFieldState extends State<KcSearchField> {
     if (oldWidget.controller != widget.controller) {
       final oldController = oldWidget.controller ?? _internalController;
       oldController?.removeListener(_handleTextChanged);
+
       if (widget.controller != null) {
         _internalController?.dispose();
         _internalController = null;
-      } else {
+      } 
+      else {
         _internalController ??= TextEditingController();
       }
       _effectiveController.addListener(_handleTextChanged);
@@ -95,23 +93,26 @@ class _KcSearchFieldState extends State<KcSearchField> {
       onSubmitted: widget.onSubmitted,
       scrollPadding: const EdgeInsets.all(KcSpacing.lg),
       style: textTheme.bodyLarge,
+
       decoration: InputDecoration(
         hintText: widget.hintText,
         prefixIcon: const Icon(Icons.search_rounded, semanticLabel: 'Cari'),
+
         suffixIcon: hasText && widget.enabled
-            ? IconButton(
-                onPressed: _clearQuery,
-                tooltip: 'Hapus pencarian',
-                constraints: const BoxConstraints(
-                  minWidth: KcSizes.minimumTouchTarget,
-                  minHeight: KcSizes.minimumTouchTarget,
-                ),
-                icon: const Icon(
-                  Icons.close_rounded,
-                  semanticLabel: 'Hapus pencarian',
-                ),
-              )
-            : null,
+          ? IconButton(
+              onPressed: _clearQuery,
+              tooltip: 'Hapus pencarian',
+              constraints: const BoxConstraints(
+                minWidth: KcSizes.minimumTouchTarget,
+                minHeight: KcSizes.minimumTouchTarget,
+              ),
+              icon: const Icon(
+                Icons.close_rounded,
+                semanticLabel: 'Hapus pencarian',
+              ),
+            )
+          : null,
+          
         constraints: const BoxConstraints(
           minHeight: KcSizes.minimumTouchTarget,
         ),

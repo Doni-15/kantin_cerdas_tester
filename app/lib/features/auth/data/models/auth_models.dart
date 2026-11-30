@@ -1,4 +1,4 @@
-import 'package:kantin_cerdas/core/storage/kc_session_storage.dart';
+import 'package:kantin_cerdas/core/session/kc_stored_session.dart';
 
 /// Role akun otoritatif yang berasal eksklusif dari backend Shelf (`/v1/auth`).
 enum KcAccountRole {

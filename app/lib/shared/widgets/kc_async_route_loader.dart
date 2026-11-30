@@ -22,8 +22,7 @@ class KcAsyncRouteLoader<T> extends ConsumerStatefulWidget {
   builder;
 
   @override
-  ConsumerState<KcAsyncRouteLoader<T>> createState() =>
-      _KcAsyncRouteLoaderState<T>();
+  ConsumerState<KcAsyncRouteLoader<T>> createState() => _KcAsyncRouteLoaderState<T>();
 }
 
 class _KcAsyncRouteLoaderState<T> extends ConsumerState<KcAsyncRouteLoader<T>> {
@@ -41,40 +40,45 @@ class _KcAsyncRouteLoaderState<T> extends ConsumerState<KcAsyncRouteLoader<T>> {
   Future<void> _fetch() async {
     if (!mounted) return;
     final epoch = ref.read(kcSessionEpochProvider);
+
     if (epoch.isTerminating) return;
+
     final capturedEpoch = epoch.current;
     final seq = ++_fetchSeq;
+
     setState(() {
       _loading = true;
       _error = null;
     });
+
     try {
       final result = await widget.load();
-      if (!mounted ||
-          seq != _fetchSeq ||
-          !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
+      if (!mounted || seq != _fetchSeq || !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
         return;
       }
+
       setState(() {
         _data = result;
         _loading = false;
       });
-    } on KcApiException catch (error) {
-      if (!mounted ||
-          seq != _fetchSeq ||
-          !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
+
+    } 
+    on KcApiException catch (error) {
+      if (!mounted || seq != _fetchSeq || !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
         return;
       }
+
       setState(() {
         _error = error.safeUserMessage;
         _loading = false;
       });
-    } catch (_) {
-      if (!mounted ||
-          seq != _fetchSeq ||
-          !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
+
+    } 
+    catch (_) {
+      if (!mounted || seq != _fetchSeq || !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
         return;
       }
+
       setState(() {
         _error = 'Gagal memuat data. Coba lagi.';
         _loading = false;
@@ -90,6 +94,7 @@ class _KcAsyncRouteLoaderState<T> extends ConsumerState<KcAsyncRouteLoader<T>> {
         body: KcLoadingState(message: widget.loadingMessage),
       );
     }
+
     if (_error != null && _data == null) {
       return Scaffold(
         appBar: AppBar(),
@@ -102,6 +107,7 @@ class _KcAsyncRouteLoaderState<T> extends ConsumerState<KcAsyncRouteLoader<T>> {
         ),
       );
     }
+    
     return widget.builder(context, _data as T, _fetch);
   }
 }

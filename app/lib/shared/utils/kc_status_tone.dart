@@ -1,5 +1,3 @@
-/// Tone semantik untuk `KcStatusText` yang dipetakan ke `KcStatusColors`
-/// dan `ColorScheme` aktif.
 enum KcStatusTone {
   neutral,
   waiting,

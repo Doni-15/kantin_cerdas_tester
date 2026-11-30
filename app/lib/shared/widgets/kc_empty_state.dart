@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
-
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// Tampilan empty state seragam: 1 ikon relevan, 1 judul pendek,
-/// serta deskripsi dan aksi opsional.
 class KcEmptyState extends StatelessWidget {
   const KcEmptyState({
     super.key,
@@ -13,10 +10,11 @@ class KcEmptyState extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.iconSemanticLabel,
-  }) : assert(
-         (actionLabel == null) == (onAction == null),
-         'actionLabel dan onAction harus diisi bersamaan atau keduanya null.',
-       );
+  }) 
+  : assert(
+    (actionLabel == null) == (onAction == null),
+    'actionLabel dan onAction harus diisi bersamaan atau keduanya null.',
+  );
 
   final IconData icon;
   final String title;
@@ -34,8 +32,10 @@ class KcEmptyState extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(KcSpacing.lg),
+
         child: Column(
           mainAxisSize: MainAxisSize.min,
+
           children: [
             Container(
               padding: const EdgeInsets.all(KcSpacing.md),
@@ -43,6 +43,7 @@ class KcEmptyState extends StatelessWidget {
                 color: colors.surfaceContainer,
                 borderRadius: BorderRadius.circular(KcRadius.card),
               ),
+
               child: Icon(
                 icon,
                 size: 32,
@@ -50,12 +51,15 @@ class KcEmptyState extends StatelessWidget {
                 semanticLabel: iconSemanticLabel ?? title,
               ),
             ),
+
             const SizedBox(height: KcSpacing.md),
+
             Text(
               title,
               textAlign: TextAlign.center,
               style: textTheme.titleMedium?.copyWith(color: colors.onSurface),
             ),
+
             if (description != null) ...[
               const SizedBox(height: KcSpacing.xs),
               Text(
@@ -66,12 +70,15 @@ class KcEmptyState extends StatelessWidget {
                 ),
               ),
             ],
+
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: KcSpacing.md),
+
               ConstrainedBox(
                 constraints: const BoxConstraints(
                   minHeight: KcSizes.minimumTouchTarget,
                 ),
+                
                 child: OutlinedButton(
                   onPressed: onAction,
                   child: Text(actionLabel!),

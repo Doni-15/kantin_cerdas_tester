@@ -3,11 +3,43 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
+import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
 import 'package:kantin_cerdas/features/owner/application/owner_controllers.dart';
 import 'package:kantin_cerdas/features/owner/application/owner_state.dart';
+import 'package:kantin_cerdas/features/owner/presentation/pages/owner_account_page.dart';
 import 'package:kantin_cerdas/features/owner/presentation/pages/owner_categories_page.dart';
 import 'package:kantin_cerdas/features/owner/presentation/pages/owner_order_detail_page.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_async_route_loader.dart';
+
+MaterialPageRoute<void> ownerAccountRoute({
+  required AuthAccountDto account,
+  required ValueChanged<AuthAccountDto> onOpenAccountInfo,
+  required ValueChanged<AuthAccountDto> onOpenSettings,
+  required VoidCallback onSwitchToCustomer,
+  required VoidCallback onLogout,
+}) => MaterialPageRoute<void>(
+  builder: (_) => Consumer(
+    builder: (ctx, ref, _) {
+      final isLoggingOut = ref.watch(
+        authControllerProvider.select((s) => s.isLoggingOut),
+      );
+      final currentAccount =
+          ref.watch(authControllerProvider.select((s) => s.account)) ?? account;
+      return OwnerAccountPage(
+        account: currentAccount,
+        isLoggingOut: isLoggingOut,
+        onOpenAccountInfo: () => onOpenAccountInfo(currentAccount),
+        onOpenSettings: () => onOpenSettings(currentAccount),
+        onSwitchToCustomer: () {
+          Navigator.of(ctx).pop();
+          onSwitchToCustomer();
+        },
+        onLogout: onLogout,
+      );
+    },
+  ),
+);
 
 MaterialPageRoute<void> ownerOrderDetailRoute({
   required Future<OwnerOrderDetailDto> Function() load,

@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
-
 import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// Bottom sheet alasan wajib (penolakan/kegagalan pesanan Owner atau
-/// penolakan/penonaktifan oleh Admin). Tombol konfirmasi nonaktif jika alasan kosong.
 class KcReasonSheet extends StatefulWidget {
   const KcReasonSheet({
     super.key,
@@ -73,7 +70,6 @@ class KcReasonSheet extends StatefulWidget {
 
 class _KcReasonSheetState extends State<KcReasonSheet> {
   late final TextEditingController _controller;
-
   bool get _hasReason => _controller.text.trim().isNotEmpty;
 
   @override
@@ -110,11 +106,11 @@ class _KcReasonSheetState extends State<KcReasonSheet> {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     final confirmStyle = widget.isDestructive
-        ? FilledButton.styleFrom(
-            backgroundColor: colors.error,
-            foregroundColor: colors.onError,
-          )
-        : null;
+      ? FilledButton.styleFrom(
+          backgroundColor: colors.error,
+          foregroundColor: colors.onError,
+        )
+      : null;
 
     return SafeArea(
       top: false,
@@ -125,14 +121,17 @@ class _KcReasonSheetState extends State<KcReasonSheet> {
           KcSpacing.pageHorizontal,
           KcSpacing.lg + bottomInset,
         ),
+
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
+
           children: [
             Text(
               widget.title,
               style: textTheme.titleLarge?.copyWith(color: colors.onSurface),
             ),
+
             if (widget.description != null) ...[
               const SizedBox(height: KcSpacing.xs),
               Text(
@@ -142,6 +141,7 @@ class _KcReasonSheetState extends State<KcReasonSheet> {
                 ),
               ),
             ],
+
             const SizedBox(height: KcSpacing.md),
             KcFormField(
               label: widget.fieldLabel,
@@ -153,7 +153,9 @@ class _KcReasonSheetState extends State<KcReasonSheet> {
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _handleConfirm(),
             ),
+
             const SizedBox(height: KcSpacing.md),
+
             Row(
               children: [
                 Expanded(
@@ -167,7 +169,9 @@ class _KcReasonSheetState extends State<KcReasonSheet> {
                     ),
                   ),
                 ),
+
                 const SizedBox(width: KcSpacing.sm),
+                
                 Expanded(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(

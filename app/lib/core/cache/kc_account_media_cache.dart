@@ -1,15 +1,7 @@
 import 'dart:collection';
 import 'dart:typed_data';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Cache in-memory terbatas berbasis LRU untuk media privat (foto profil,
-/// foto kantin, foto menu) dengan isolasi ketat per environment & `accountId`.
-///
-/// Sesuai keputusan K2:
-/// - Memory-only (tidak menyimpan image bytes ke `FlutterSecureStorage`).
-/// - Batas jumlah entri, ukuran per entri, dan total byte memori.
-/// - Wajib dibersihkan total saat logout atau ganti akun.
 class KcAccountMediaCache {
   KcAccountMediaCache({
     this.maxEntries = 40,
@@ -20,11 +12,8 @@ class KcAccountMediaCache {
   final int maxEntries;
   final int maxTotalBytes;
   final int maxEntryBytes;
-
-  final LinkedHashMap<String, Uint8List> _entries =
-      LinkedHashMap<String, Uint8List>();
+  final LinkedHashMap<String, Uint8List> _entries = LinkedHashMap<String, Uint8List>();
   int _totalBytes = 0;
-
   int get entryCount => _entries.length;
   int get totalBytes => _totalBytes;
 
@@ -45,9 +34,9 @@ class KcAccountMediaCache {
       accountId: accountId,
       resourceKey: resourceKey,
     );
+
     final existing = _entries.remove(key);
     if (existing == null) return null;
-    // Pindahkan ke posisi paling baru digunakan (MRU).
     _entries[key] = existing;
     return existing;
   }

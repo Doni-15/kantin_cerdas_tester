@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
-
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// Bottom sheet konfirmasi untuk tindakan konsekuensial dengan penjelasan,
-/// tombol Batal, dan tombol Konfirmasi (touch target >= 48dp).
 class KcConfirmSheet extends StatelessWidget {
   const KcConfirmSheet({
     super.key,
@@ -36,6 +33,7 @@ class KcConfirmSheet extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+
       builder: (sheetContext) {
         return KcConfirmSheet(
           title: title,
@@ -57,11 +55,11 @@ class KcConfirmSheet extends StatelessWidget {
     final textTheme = theme.textTheme;
 
     final confirmStyle = isDestructive
-        ? FilledButton.styleFrom(
-            backgroundColor: colors.error,
-            foregroundColor: colors.onError,
-          )
-        : null;
+      ? FilledButton.styleFrom(
+          backgroundColor: colors.error,
+          foregroundColor: colors.onError,
+        )
+      : null;
 
     return SafeArea(
       top: false,
@@ -72,22 +70,28 @@ class KcConfirmSheet extends StatelessWidget {
           KcSpacing.pageHorizontal,
           KcSpacing.lg,
         ),
+
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
+
           children: [
             Text(
               title,
               style: textTheme.titleLarge?.copyWith(color: colors.onSurface),
             ),
+
             const SizedBox(height: KcSpacing.xs),
+
             Text(
               description,
               style: textTheme.bodyMedium?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
             ),
+
             const SizedBox(height: KcSpacing.lg),
+
             Row(
               children: [
                 Expanded(
@@ -95,18 +99,22 @@ class KcConfirmSheet extends StatelessWidget {
                     constraints: const BoxConstraints(
                       minHeight: KcSizes.minimumTouchTarget,
                     ),
+
                     child: OutlinedButton(
                       onPressed: onCancel,
                       child: Text(cancelLabel),
                     ),
                   ),
                 ),
+
                 const SizedBox(width: KcSpacing.sm),
+
                 Expanded(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
                       minHeight: KcSizes.minimumTouchTarget,
                     ),
+                    
                     child: FilledButton(
                       style: confirmStyle,
                       onPressed: onConfirm,

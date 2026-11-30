@@ -2,11 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:kantin_cerdas/shared/utils/kc_status_tone.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
-
 export 'package:kantin_cerdas/shared/utils/kc_status_tone.dart';
 
-/// Penampil status bisnis resmi. Warna bukan satu-satunya pembeda:
-/// teks status eksplisit selalu ditampilkan.
 class KcStatusText extends StatelessWidget {
   const KcStatusText({
     super.key,
@@ -31,29 +28,46 @@ class KcStatusText extends StatelessWidget {
         colors.onSurfaceVariant,
         colors.surfaceContainer,
       ),
+
       KcStatusTone.waiting => (
         statusColors.waiting,
         statusColors.waitingContainer,
       ),
+
       KcStatusTone.processing => (
         statusColors.processing,
         statusColors.processingContainer,
       ),
-      KcStatusTone.ready => (statusColors.ready, statusColors.readyContainer),
+
+      KcStatusTone.ready => (
+        statusColors.ready, 
+        statusColors.readyContainer
+      ),
+
       KcStatusTone.completed => (
         statusColors.completed,
         statusColors.completedContainer,
       ),
+
       KcStatusTone.success => (
         statusColors.success,
         statusColors.successContainer,
       ),
+
       KcStatusTone.warning => (
         statusColors.warning,
         statusColors.warningContainer,
       ),
-      KcStatusTone.info => (statusColors.info, statusColors.infoContainer),
-      KcStatusTone.error => (colors.onErrorContainer, colors.errorContainer),
+
+      KcStatusTone.info => (
+        statusColors.info, 
+        statusColors.infoContainer
+      ),
+
+      KcStatusTone.error => (
+        colors.onErrorContainer, 
+        colors.errorContainer
+      ),
     };
 
     return Semantics(
@@ -63,10 +77,12 @@ class KcStatusText extends StatelessWidget {
           horizontal: KcSpacing.xs,
           vertical: KcSpacing.xs / 2,
         ),
+
         decoration: BoxDecoration(
           color: background,
           borderRadius: BorderRadius.circular(KcRadius.small),
         ),
+
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -74,6 +90,7 @@ class KcStatusText extends StatelessWidget {
               Icon(icon, size: 16, color: foreground),
               const SizedBox(width: KcSpacing.xs / 2),
             ],
+            
             Flexible(
               child: Text(
                 label,

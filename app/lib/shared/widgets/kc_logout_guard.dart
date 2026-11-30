@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Locks both system back and page actions until session teardown completes.
 class KcLogoutGuard extends StatelessWidget {
   const KcLogoutGuard({
     super.key,

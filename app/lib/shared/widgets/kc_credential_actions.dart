@@ -6,11 +6,8 @@ import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-typedef KcChangeCredential =
-    Future<String?> Function(String currentPassword, String newValue);
+typedef KcChangeCredential = Future<String?> Function(String currentPassword, String newValue);
 
-/// Credential forms shared by signed-in account settings. The caller returns a
-/// user-safe error, or null after the server accepts the change.
 class KcCredentialActions extends StatefulWidget {
   const KcCredentialActions({
     super.key,
@@ -46,20 +43,23 @@ class _KcCredentialActionsState extends State<KcCredentialActions> {
         builder: (_) =>
             _CredentialEditor(changeEmail: changeEmail, onSubmit: change),
       );
+
       if (!mounted || changed != true) return;
       final messenger = ScaffoldMessenger.of(context);
+
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
             content: Text(
               changeEmail
-                  ? 'Permintaan diterima. Periksa email lama dan email baru untuk petunjuk konfirmasi.'
-                  : 'Password telah diubah.',
+                ? 'Permintaan diterima. Periksa email lama dan email baru untuk petunjuk konfirmasi.'
+                : 'Password telah diubah.',
             ),
           ),
         );
-    } finally {
+    } 
+    finally {
       _sheetOpen = false;
     }
   }
@@ -83,8 +83,8 @@ class _KcCredentialActionsState extends State<KcCredentialActions> {
       constraints: const BoxConstraints(minHeight: KcSizes.minimumTouchTarget),
       child: OutlinedButton(
         onPressed: widget.isDisabled
-            ? null
-            : () => _openEditor(changeEmail: changeEmail),
+          ? null
+          : () => _openEditor(changeEmail: changeEmail),
         child: Text(label),
       ),
     ),
@@ -93,7 +93,6 @@ class _KcCredentialActionsState extends State<KcCredentialActions> {
 
 class _CredentialEditor extends StatefulWidget {
   const _CredentialEditor({required this.changeEmail, required this.onSubmit});
-
   final bool changeEmail;
   final KcChangeCredential onSubmit;
 

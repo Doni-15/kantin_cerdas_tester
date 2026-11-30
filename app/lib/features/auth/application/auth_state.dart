@@ -2,47 +2,19 @@ import 'dart:typed_data';
 
 import 'package:kantin_cerdas/features/auth/data/models/auth_models.dart';
 
+import 'flow/auth_screen.dart';
+import 'password_recovery/reset_password_view_state.dart';
+import 'sign_in/account_inactive_notice.dart';
+
 export 'package:kantin_cerdas/features/auth/data/models/auth_models.dart'
     show AuthAccountDto, KcAccountRole;
 
-/// Layar aktif dalam alur autentikasi.
-enum AuthScreen {
-  login,
-  registerStep1,
-  registerStep2,
-  verifyEmail,
-  forgotPassword,
-  resetPassword,
-  authenticated,
-}
-
-enum ResetPasswordViewState {
-  checking,
-  checkFailed,
-  valid,
-  invalidLink,
-  success,
-}
+export 'flow/auth_screen.dart';
+export 'password_recovery/reset_password_view_state.dart';
+export 'sign_in/account_inactive_notice.dart';
 
 const Object _sentinel = Object();
 
-/// Pemberitahuan terstruktur saat login ditolak karena akun dinonaktifkan Admin.
-class AccountInactiveNotice {
-  const AccountInactiveNotice({
-    required this.id,
-    required this.message,
-    this.reason,
-  });
-
-  final int id;
-  final String message;
-  final String? reason;
-}
-
-/// State tunggal alur autentikasi yang dikelola [AuthController].
-///
-/// Role (`account.role`) dan status profil/verifikasi selalu berasal dari
-/// respons otoritatif backend Shelf, tidak pernah ditentukan oleh UI.
 class AuthState {
   const AuthState({
     this.screen = AuthScreen.login,
@@ -151,8 +123,8 @@ class AuthState {
           isCheckingVerification ?? this.isCheckingVerification,
       isResendingVerification:
           isResendingVerification ?? this.isResendingVerification,
-      isPickingPhoto: isPickingPhoto ?? this.isPickingPhoto,
       isUploadingPhoto: isUploadingPhoto ?? this.isUploadingPhoto,
+      isPickingPhoto: isPickingPhoto ?? this.isPickingPhoto,
       forgotPasswordSubmitted:
           forgotPasswordSubmitted ?? this.forgotPasswordSubmitted,
       resetPasswordViewState:

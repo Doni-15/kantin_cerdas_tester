@@ -12,7 +12,6 @@ import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
 
 export 'package:kantin_cerdas/core/network/kc_http_transport.dart';
 
-/// Klien HTTP bersama ke backend Dart Shelf (`/v1`).
 class KcHttpClient {
   KcHttpClient({
     required this.config,

@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// Tombol aksi utama full-width dengan proteksi anti double-tap saat loading
-/// dan touch target minimal 48dp.
 class KcPrimaryButton extends StatelessWidget {
   const KcPrimaryButton({
     super.key,
@@ -38,25 +36,31 @@ class KcPrimaryButton extends StatelessWidget {
             SizedBox(
               width: KcSpacing.md,
               height: KcSpacing.md,
+
               child: CircularProgressIndicator(
                 strokeWidth: 2,
                 color: colors.onSurfaceVariant,
               ),
             ),
+
             const SizedBox(width: KcSpacing.xs),
+
             Flexible(
               child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ],
         ),
       );
-    } else if (icon != null) {
+    } 
+    else if (icon != null) {
       child = Row(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
+
         children: [
           Icon(icon, size: 20),
           const SizedBox(width: KcSpacing.xs),
+          
           Flexible(
             child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
           ),

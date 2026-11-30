@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
-
 import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// Bilah aksi checkout SafeArea: menampilkan total harga IDR,
-/// peringatan blocker opsional, dan 1 CTA utama.
 class KcCheckoutActionBar extends StatelessWidget {
   const KcCheckoutActionBar({
     super.key,
@@ -44,6 +41,7 @@ class KcCheckoutActionBar extends StatelessWidget {
         decoration: BoxDecoration(
           border: Border(top: BorderSide(color: colors.outlineVariant)),
         ),
+
         child: SafeArea(
           top: false,
           child: Padding(
@@ -53,6 +51,7 @@ class KcCheckoutActionBar extends StatelessWidget {
               KcSpacing.pageHorizontal,
               KcSpacing.md,
             ),
+
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -66,6 +65,7 @@ class KcCheckoutActionBar extends StatelessWidget {
                         color: colors.errorContainer,
                         borderRadius: BorderRadius.circular(KcRadius.small),
                       ),
+
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -75,7 +75,9 @@ class KcCheckoutActionBar extends StatelessWidget {
                             color: colors.onErrorContainer,
                             semanticLabel: 'Peringatan',
                           ),
+
                           const SizedBox(width: KcSpacing.xs),
+
                           Expanded(
                             child: Text(
                               blockerMessage!.trim(),
@@ -90,6 +92,7 @@ class KcCheckoutActionBar extends StatelessWidget {
                   ),
                   const SizedBox(height: KcSpacing.xs),
                 ],
+
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -101,7 +104,9 @@ class KcCheckoutActionBar extends StatelessWidget {
                         ),
                       ),
                     ),
+
                     const SizedBox(width: KcSpacing.sm),
+
                     Text(
                       KcFormatters.idr(totalAmount),
                       style: textTheme.titleMedium?.copyWith(
@@ -110,7 +115,9 @@ class KcCheckoutActionBar extends StatelessWidget {
                     ),
                   ],
                 ),
+
                 const SizedBox(height: KcSpacing.sm),
+                
                 KcPrimaryButton(
                   label: actionLabel,
                   loadingLabel: loadingLabel,

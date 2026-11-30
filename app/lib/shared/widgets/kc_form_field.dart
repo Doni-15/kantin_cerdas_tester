@@ -3,9 +3,6 @@ import 'package:flutter/services.dart';
 
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// Input form standar Kantin Cerdas dengan label eksplisit, error inline,
-/// dukungan obscureText + toggle visibilitas kata sandi, dan tidak menghapus
-/// nilai input ketika terjadi error validasi.
 class KcFormField extends StatefulWidget {
   const KcFormField({
     super.key,
@@ -32,10 +29,11 @@ class KcFormField extends StatefulWidget {
     this.autovalidateMode,
     this.onChanged,
     this.onFieldSubmitted,
-  }) : assert(
-         controller == null || initialValue == null,
-         'Gunakan salah satu antara controller atau initialValue.',
-       );
+  }) : 
+  assert(
+    controller == null || initialValue == null,
+   'Gunakan salah satu antara controller atau initialValue.',
+  );
 
   final String label;
   final TextEditingController? controller;
@@ -95,29 +93,27 @@ class _KcFormFieldState extends State<KcFormField> {
     final textTheme = theme.textTheme;
 
     final labelColor = widget.enabled
-        ? colors.onSurface
-        : colors.onSurface.withValues(alpha: 0.38);
+      ? colors.onSurface
+      : colors.onSurface.withValues(alpha: 0.38);
 
     final Widget? resolvedSuffix = widget.obscureText
-        ? IconButton(
-            onPressed: widget.enabled ? _toggleObscure : null,
-            tooltip: _isObscured
-                ? 'Tampilkan kata sandi'
-                : 'Sembunyikan kata sandi',
-            constraints: const BoxConstraints(
-              minWidth: KcSizes.minimumTouchTarget,
-              minHeight: KcSizes.minimumTouchTarget,
-            ),
-            icon: Icon(
-              _isObscured
-                  ? Icons.visibility_outlined
-                  : Icons.visibility_off_outlined,
-              semanticLabel: _isObscured
-                  ? 'Tampilkan kata sandi'
-                  : 'Sembunyikan kata sandi',
-            ),
-          )
-        : widget.suffixIcon;
+      ? IconButton(
+          onPressed: widget.enabled ? _toggleObscure : null,
+          tooltip: _isObscured
+            ? 'Tampilkan kata sandi'
+            : 'Sembunyikan kata sandi',
+
+          constraints: const BoxConstraints(
+            minWidth: KcSizes.minimumTouchTarget,
+            minHeight: KcSizes.minimumTouchTarget,
+          ),
+
+          icon: Icon(
+            _isObscured ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+            semanticLabel: _isObscured ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi',
+          ),
+        )
+      : widget.suffixIcon;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -127,7 +123,9 @@ class _KcFormFieldState extends State<KcFormField> {
           widget.label,
           style: textTheme.labelLarge?.copyWith(color: labelColor),
         ),
+
         const SizedBox(height: KcSpacing.xs),
+
         TextFormField(
           controller: widget.controller,
           initialValue: widget.initialValue,
@@ -148,6 +146,7 @@ class _KcFormFieldState extends State<KcFormField> {
           onFieldSubmitted: widget.onFieldSubmitted,
           scrollPadding: const EdgeInsets.all(KcSpacing.lg),
           style: textTheme.bodyLarge,
+          
           decoration: InputDecoration(
             hintText: widget.hintText,
             helperText: widget.helperText,

@@ -1,17 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-typedef KcUnauthorizedRefreshHandler =
-    Future<String?> Function({
-      required String failedBearerToken,
-      required int expectedEpoch,
-    });
+typedef KcUnauthorizedRefreshHandler = Future<String?> Function({
+  required String failedBearerToken,
+  required int expectedEpoch,
+});
 
-/// Jembatan ringan antara [KcHttpClient] dan [AuthController] untuk
-/// single-flight runtime access-token refresh tanpa menciptakan
-/// `CircularDependencyError` pada grafik provider Riverpod.
 class KcAuthRefreshBridge {
   KcUnauthorizedRefreshHandler? _handler;
-
   Future<void> Function(String token, int epoch)? sessionRejected;
 
   void register(KcUnauthorizedRefreshHandler handler) {
