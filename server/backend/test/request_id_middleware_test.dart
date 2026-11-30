@@ -23,7 +23,7 @@ import 'package:kantin_cerdas_backend/src/modules/owner/domain/owner_store.dart'
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
-import 'config_test.dart' show validEnvironment;
+import 'support/valid_environment.dart' show validEnvironment;
 
 void main() {
   group('requestIdMiddleware and log correlation', () {

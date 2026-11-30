@@ -41,6 +41,7 @@ class ApiResponse {
     required int statusCode,
     required String code,
     required String message,
+    String? reason,
     Map<String, String> headers = const {},
   }) {
     if (statusCode < 400 || statusCode > 599) {
@@ -51,12 +52,17 @@ class ApiResponse {
       );
     }
 
+    final trimmedReason = reason?.trim();
+    final errorBody = <String, Object?>{
+      'code': code,
+      'message': message,
+      if (trimmedReason != null && trimmedReason.isNotEmpty)
+        'reason': trimmedReason,
+    };
+
     return Response(
       statusCode,
-      body: jsonEncode({
-        'success': false,
-        'error': {'code': code, 'message': message},
-      }),
+      body: jsonEncode({'success': false, 'error': errorBody}),
       headers: {...headers, ..._jsonHeaders},
     );
   }

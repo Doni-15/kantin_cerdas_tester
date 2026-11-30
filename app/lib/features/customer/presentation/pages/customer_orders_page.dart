@@ -80,7 +80,9 @@ class CustomerOrdersPage extends StatelessWidget {
                 Tab(text: 'Riwayat'),
               ],
             ),
-            if (errorMessage != null && errorMessage!.trim().isNotEmpty)
+            if (errorMessage != null &&
+                errorMessage!.trim().isNotEmpty &&
+                (activeOrders.isNotEmpty || historyOrders.isNotEmpty))
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   KcSpacing.pageHorizontal,
@@ -119,6 +121,8 @@ class CustomerOrdersPage extends StatelessWidget {
                   _OrderListTab(
                     orders: activeOrders,
                     isLoading: isLoadingActive,
+                    errorMessage: errorMessage,
+                    onRetry: onRefresh,
                     emptyTitle: 'Belum ada pesanan aktif',
                     emptyDescription:
                         'Pesanan yang sedang diproses akan muncul di sini.',
@@ -131,6 +135,8 @@ class CustomerOrdersPage extends StatelessWidget {
                   _OrderListTab(
                     orders: historyOrders,
                     isLoading: isLoadingHistory,
+                    errorMessage: errorMessage,
+                    onRetry: onRefresh,
                     emptyTitle: 'Belum ada riwayat pesanan',
                     emptyDescription:
                         'Pesanan selesai, dibatalkan, atau gagal akan tercatat di sini.',
@@ -153,12 +159,16 @@ class _OrderListTab extends StatelessWidget {
     required this.emptyTitle,
     required this.emptyDescription,
     required this.onOpenOrder,
+    this.errorMessage,
+    this.onRetry,
     this.emptyActionLabel,
     this.onEmptyAction,
   });
 
   final List<CustomerOrderSummaryDto> orders;
   final bool isLoading;
+  final String? errorMessage;
+  final VoidCallback? onRetry;
   final String emptyTitle;
   final String emptyDescription;
   final String? emptyActionLabel;
@@ -173,6 +183,17 @@ class _OrderListTab extends StatelessWidget {
 
     if (isLoading && orders.isEmpty) {
       return const KcLoadingState(message: 'Memuat pesanan...');
+    }
+    if (orders.isEmpty &&
+        errorMessage != null &&
+        errorMessage!.trim().isNotEmpty) {
+      return KcEmptyState(
+        icon: Icons.cloud_off_outlined,
+        title: 'Gagal memuat pesanan',
+        description: errorMessage!.trim(),
+        actionLabel: onRetry != null ? 'Coba Lagi' : null,
+        onAction: onRetry,
+      );
     }
     if (orders.isEmpty) {
       return KcEmptyState(

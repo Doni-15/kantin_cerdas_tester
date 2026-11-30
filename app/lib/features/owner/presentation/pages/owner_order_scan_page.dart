@@ -42,6 +42,8 @@ class OwnerOrderScanPage extends StatefulWidget {
 class _OwnerOrderScanPageState extends State<OwnerOrderScanPage> {
   final _codeController = TextEditingController();
   String? _inlineError;
+  String? _cameraError;
+  bool _cameraRouteOpen = false;
 
   @override
   void dispose() {
@@ -52,8 +54,8 @@ class _OwnerOrderScanPageState extends State<OwnerOrderScanPage> {
   void _submitLookup([String? overrideCode]) {
     if (widget.isLookingUp) return;
     // Pertahankan nomor pesanan apa adanya sebagai String (termasuk leading zero).
-    final raw = (overrideCode ?? _codeController.text).trim();
-    if (raw.isEmpty) {
+    final raw = overrideCode ?? _codeController.text.trim();
+    if (raw.trim().isEmpty) {
       setState(() => _inlineError = 'Masukkan nomor pesanan terlebih dahulu.');
       return;
     }
@@ -63,12 +65,32 @@ class _OwnerOrderScanPageState extends State<OwnerOrderScanPage> {
 
   Future<void> _handleCameraScan() async {
     final trigger = widget.onTriggerCameraScan;
-    if (trigger == null || widget.isLookingUp) return;
-    final scanned = await trigger();
-    if (!mounted || scanned == null || scanned.trim().isEmpty) return;
-    final code = scanned.trim();
-    _codeController.text = code;
-    _submitLookup(code);
+    if (trigger == null || widget.isLookingUp || _cameraRouteOpen) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _cameraRouteOpen = true;
+      _cameraError = null;
+    });
+    try {
+      final scanned = await trigger();
+      if (!mounted ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          scanned == null ||
+          scanned.trim().isEmpty) {
+        return;
+      }
+      _codeController.text = scanned;
+      _submitLookup(scanned);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _cameraError =
+              'Pemindai belum dapat dibuka. Gunakan input manual nomor pesanan.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _cameraRouteOpen = false);
+    }
   }
 
   void _handleReset() {
@@ -148,6 +170,7 @@ class _OwnerOrderScanPageState extends State<OwnerOrderScanPage> {
                           child: OutlinedButton.icon(
                             onPressed:
                                 widget.isLookingUp ||
+                                    _cameraRouteOpen ||
                                     widget.onTriggerCameraScan == null
                                 ? null
                                 : _handleCameraScan,
@@ -155,6 +178,18 @@ class _OwnerOrderScanPageState extends State<OwnerOrderScanPage> {
                             label: const Text('Buka Pemindai Code 128'),
                           ),
                         ),
+                      if (_cameraError case final error?) ...[
+                        const SizedBox(height: KcSpacing.xs),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            error,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: colors.error,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

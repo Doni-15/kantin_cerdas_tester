@@ -44,6 +44,7 @@ class OwnerOrderDetailPage extends StatelessWidget {
   final String? errorMessage;
 
   Future<void> _confirmAccept(BuildContext context) async {
+    if (isTransitioning) return;
     final confirmed = await KcConfirmSheet.show(
       context,
       title: 'Terima pesanan ini?',
@@ -52,12 +53,13 @@ class OwnerOrderDetailPage extends StatelessWidget {
       confirmLabel: 'Terima Pesanan',
       cancelLabel: 'Batal',
     );
-    if (confirmed == true) {
+    if (confirmed == true && context.mounted && !isTransitioning) {
       onAccept();
     }
   }
 
   Future<void> _confirmReject(BuildContext context) async {
+    if (isTransitioning) return;
     final reason = await KcReasonSheet.show(
       context,
       title: 'Tolak pesanan?',
@@ -67,12 +69,16 @@ class OwnerOrderDetailPage extends StatelessWidget {
       hintText: 'Contoh: Bahan menu sedang habis',
       confirmLabel: 'Tolak Pesanan',
     );
-    if (reason != null && reason.trim().isNotEmpty) {
+    if (reason != null &&
+        reason.trim().isNotEmpty &&
+        context.mounted &&
+        !isTransitioning) {
       onReject(reason.trim());
     }
   }
 
   Future<void> _confirmMarkReady(BuildContext context) async {
+    if (isTransitioning) return;
     final confirmed = await KcConfirmSheet.show(
       context,
       title: 'Tandai pesanan siap diambil?',
@@ -81,12 +87,13 @@ class OwnerOrderDetailPage extends StatelessWidget {
       confirmLabel: 'Siap Diambil',
       cancelLabel: 'Batal',
     );
-    if (confirmed == true) {
+    if (confirmed == true && context.mounted && !isTransitioning) {
       onMarkReady();
     }
   }
 
   Future<void> _confirmFailFulfillment(BuildContext context) async {
+    if (isTransitioning) return;
     final reason = await KcReasonSheet.show(
       context,
       title: 'Tandai gagal dipenuhi?',
@@ -96,12 +103,16 @@ class OwnerOrderDetailPage extends StatelessWidget {
       hintText: 'Contoh: Kompor rusak / bahan tidak mencukupi',
       confirmLabel: 'Tandai Gagal Dipenuhi',
     );
-    if (reason != null && reason.trim().isNotEmpty) {
+    if (reason != null &&
+        reason.trim().isNotEmpty &&
+        context.mounted &&
+        !isTransitioning) {
       onFailFulfillment(reason.trim());
     }
   }
 
   Future<void> _confirmComplete(BuildContext context) async {
+    if (isTransitioning) return;
     final confirmed = await KcConfirmSheet.show(
       context,
       title: 'Selesaikan pesanan & konfirmasi tunai?',
@@ -112,12 +123,13 @@ class OwnerOrderDetailPage extends StatelessWidget {
       confirmLabel: 'Selesaikan & Lunas',
       cancelLabel: 'Batal',
     );
-    if (confirmed == true) {
+    if (confirmed == true && context.mounted && !isTransitioning) {
       onComplete();
     }
   }
 
   Future<void> _confirmNotPickedUp(BuildContext context) async {
+    if (isTransitioning) return;
     final confirmed = await KcConfirmSheet.show(
       context,
       title: 'Tandai pesanan tidak diambil?',
@@ -127,12 +139,13 @@ class OwnerOrderDetailPage extends StatelessWidget {
       cancelLabel: 'Batal',
       isDestructive: true,
     );
-    if (confirmed == true) {
+    if (confirmed == true && context.mounted && !isTransitioning) {
       onMarkNotPickedUp();
     }
   }
 
   Future<void> _confirmFailPickup(BuildContext context) async {
+    if (isTransitioning) return;
     final reason = await KcReasonSheet.show(
       context,
       title: 'Tandai gagal diambil?',
@@ -153,7 +166,7 @@ class OwnerOrderDetailPage extends StatelessWidget {
       cancelLabel: 'Batal',
       isDestructive: true,
     );
-    if (confirmed == true) {
+    if (confirmed == true && context.mounted && !isTransitioning) {
       onFailPickup(reason.trim());
     }
   }

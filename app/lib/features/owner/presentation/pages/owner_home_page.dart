@@ -38,6 +38,7 @@ class OwnerHomePage extends StatelessWidget {
     BuildContext context,
     OwnerStallDto stall,
   ) async {
+    if (dashboardState.isMutating) return;
     final nextOpen = !stall.isOpen;
     final confirmed = await KcConfirmSheet.show(
       context,
@@ -49,7 +50,7 @@ class OwnerHomePage extends StatelessWidget {
       cancelLabel: 'Batal',
       isDestructive: !nextOpen,
     );
-    if (confirmed == true) {
+    if (confirmed == true && context.mounted && !dashboardState.isMutating) {
       onToggleStallOpen(nextOpen);
     }
   }

@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:kantin_cerdas_backend/src/app/bootstrap.dart';
 import 'package:kantin_cerdas_backend/src/core/config/app_config.dart';
 import 'package:kantin_cerdas_backend/src/core/config/env_config.dart';
 import 'package:kantin_cerdas_backend/src/modules/admin/domain/admin_store.dart';
@@ -30,7 +29,9 @@ import 'package:kantin_cerdas_backend/src/modules/owner/domain/owner_store.dart'
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
-import '../../config_test.dart' show validEnvironment;
+import '../../support/app_runtime_fixtures.dart';
+import '../../support/valid_environment.dart' show validEnvironment;
+import 'support/fake_fcm_transport.dart';
 
 const _custAId = '11111111-1111-1111-1111-111111111111';
 const _custBId = '11111111-1111-1111-1111-111111111112';
@@ -39,6 +40,8 @@ const _ownerBId = '22222222-2222-2222-2222-222222222222';
 const _adminId = '33333333-3333-3333-3333-333333333331';
 const _stallAId = '44444444-4444-4444-4444-444444444441';
 const _order1Id = '55555555-5555-5555-5555-555555555551';
+
+const _bindingId = 'aaaaaaaa-ffff-4000-8000-000000000925';
 
 void main() {
   group('NotificationsConfig & safety defaults', () {
@@ -90,11 +93,13 @@ void main() {
           recipientRole: entry.role,
           eventType: entry.event,
           deviceId: 'android-dev-1',
+          bindingId: _bindingId,
           fcmToken: 'fcm_token_valid_1234567890123456',
           attemptCount: 1,
           maxAttempts: 5,
         );
-        final payload = FcmMessagePayload.tryBuild(delivery);
+        final now = DateTime.utc(2026, 11, 30);
+        final payload = FcmMessagePayload.tryBuild(delivery, now: now);
         expect(
           payload,
           isNotNull,
@@ -105,7 +110,25 @@ void main() {
         expect(payload.data['event_type'], entry.event);
         expect(payload.data['recipient_role'], entry.role);
         expect(payload.data['order_id'], _order1Id);
-        expect(payload.data['order_number'], '00042');
+        expect(payload.data['binding_id'], _bindingId);
+        final message = envelope['message'] as Map;
+        expect(message.containsKey('notification'), isFalse);
+        expect(message['android'], {'priority': 'HIGH', 'ttl': '120s'});
+        expect(
+          payload.data.keys,
+          unorderedEquals([
+            'binding_id',
+            'order_id',
+            'event_id',
+            'event_type',
+            'recipient_role',
+            'expires_at',
+          ]),
+        );
+        expect(
+          DateTime.parse(payload.data['expires_at']!),
+          now.add(const Duration(minutes: 2)),
+        );
         // Zero sensitive fields in payload
         expect(encoded, isNot(contains('email')));
         expect(encoded, isNot(contains('phone')));
@@ -114,6 +137,27 @@ void main() {
         expect(encoded, isNot(contains('password')));
       }
     });
+
+    test(
+      'does not send a qualifying event to an unbound legacy registration',
+      () {
+        const delivery = PendingPushDelivery(
+          deliveryId: 'del-legacy',
+          notificationEventId: 'evt-legacy',
+          orderId: _order1Id,
+          orderNumber: '00042',
+          stallName: 'Kantin A',
+          recipientId: _custAId,
+          recipientRole: 'customer',
+          eventType: 'order_ready',
+          deviceId: 'legacy-install',
+          fcmToken: 'synthetic-legacy-registration-token',
+          attemptCount: 1,
+          maxAttempts: 5,
+        );
+        expect(FcmMessagePayload.tryBuild(delivery), isNull);
+      },
+    );
 
     test('blocks selesai, gagal_diambil, admin, and role mismatches', () {
       const disallowed = <({String event, String role})>[
@@ -137,6 +181,7 @@ void main() {
           recipientRole: entry.role,
           eventType: entry.event,
           deviceId: 'android-dev-1',
+          bindingId: _bindingId,
           fcmToken: 'fcm_token_valid_1234567890123456',
           attemptCount: 1,
           maxAttempts: 5,
@@ -196,6 +241,7 @@ void main() {
             recipientRole: 'owner',
             eventType: 'order_created',
             deviceId: 'dev-owner',
+            bindingId: _bindingId,
             fcmToken: 'fcm_token_owner_ok_1234567890123',
             attemptCount: 1,
             maxAttempts: 5,
@@ -212,6 +258,7 @@ void main() {
             recipientRole: 'customer',
             eventType: 'order_ready',
             deviceId: 'dev-cust',
+            bindingId: _bindingId,
             fcmToken: 'fcm_token_transient_123456789012',
             attemptCount: 1,
             maxAttempts: 5,
@@ -228,6 +275,7 @@ void main() {
             recipientRole: 'customer',
             eventType: 'order_accepted',
             deviceId: 'dev-dead',
+            bindingId: _bindingId,
             fcmToken: 'fcm_token_unregistered_123456789',
             attemptCount: 1,
             maxAttempts: 5,
@@ -244,6 +292,7 @@ void main() {
             recipientRole: 'admin',
             eventType: 'selesai',
             deviceId: 'dev-admin',
+            bindingId: _bindingId,
             fcmToken: 'fcm_token_admin_1234567890123456',
             attemptCount: 1,
             maxAttempts: 5,
@@ -289,6 +338,7 @@ void main() {
             recipientRole: 'customer',
             eventType: 'order_ready',
             deviceId: 'dev-cust',
+            bindingId: _bindingId,
             fcmToken: 'fcm_token_cust_crash_12345678901',
             attemptCount: 1,
             maxAttempts: 3,
@@ -376,7 +426,7 @@ void main() {
       });
 
       test(
-        'HttpFcmTransport classifies 200, 404 UNREGISTERED, 429 retryable, and 401 cache bust',
+        'HttpFcmTransport distinguishes invalid registrations from project failures',
         () async {
           final responses = <http.Response>[
             http.Response(
@@ -388,7 +438,11 @@ void main() {
                 'error': {
                   'status': 'NOT_FOUND',
                   'details': [
-                    {'errorCode': 'UNREGISTERED'},
+                    {
+                      '@type':
+                          'type.googleapis.com/google.firebase.fcm.v1.FcmError',
+                      'errorCode': 'UNREGISTERED',
+                    },
                   ],
                 },
               }),
@@ -399,6 +453,33 @@ void main() {
                 'error': {'status': 'UNAVAILABLE'},
               }),
               503,
+            ),
+            http.Response(
+              jsonEncode({
+                'error': {'status': 'NOT_FOUND'},
+              }),
+              404,
+            ),
+            http.Response(
+              jsonEncode({
+                'error': {'status': 'INVALID_ARGUMENT'},
+              }),
+              400,
+            ),
+            http.Response(
+              jsonEncode({
+                'error': {
+                  'status': 'PERMISSION_DENIED',
+                  'details': [
+                    {
+                      '@type':
+                          'type.googleapis.com/google.firebase.fcm.v1.FcmError',
+                      'errorCode': 'SENDER_ID_MISMATCH',
+                    },
+                  ],
+                },
+              }),
+              403,
             ),
           ];
           var callIndex = 0;
@@ -439,6 +520,7 @@ void main() {
               recipientRole: 'customer',
               eventType: 'order_ready',
               deviceId: 'dev1',
+              bindingId: _bindingId,
               fcmToken: 'fcm_token_test_1234567890123456',
               attemptCount: 1,
               maxAttempts: 5,
@@ -456,6 +538,16 @@ void main() {
 
           final r3 = await transport.send(payload);
           expect(r3.outcome, FcmDeliveryOutcome.retryable);
+          for (final expected in [
+            'NOT_FOUND',
+            'INVALID_ARGUMENT',
+            'SENDER_ID_MISMATCH',
+          ]) {
+            final result = await transport.send(payload);
+            expect(result.outcome, FcmDeliveryOutcome.failedPermanent);
+            expect(result.errorCode, expected);
+            expect(result.deactivateDevice, isFalse);
+          }
         },
       );
 
@@ -588,6 +680,49 @@ void main() {
         ),
       );
     }
+
+    test(
+      'binds and revokes using the session supplied by the auth gateway',
+      () async {
+        const sessionId = 'a1345678-fabc-4333-a000-f1abc4567890';
+        auth.addSessionToken(
+          'tok-bound',
+          _custAId,
+          AccountRole.customer,
+          sessionId: sessionId,
+        );
+        final response = await send(
+          'POST',
+          '/devices',
+          bearer: 'tok-bound',
+          body: {
+            'device_id': 'android-bound-installation',
+            'fcm_token': 'synthetic-bound-registration-token',
+            'session_id': 'client-must-not-select-the-session',
+            'binding_id': 'client-must-not-select-the-binding',
+          },
+        );
+        expect(response.statusCode, 200);
+        final body = jsonDecode(await response.readAsString()) as Map;
+        expect((body['data'] as Map)['binding_id'], _bindingId);
+        expect(notifStore.lastRegistrationSession, sessionId);
+        expect(
+          await send(
+            'DELETE',
+            '/devices/android-bound-installation?binding_id=invalid',
+            bearer: 'tok-bound',
+          ).then((response) => response.statusCode),
+          400,
+        );
+        final revoke = await send(
+          'DELETE',
+          '/devices/android-bound-installation?binding_id=$_bindingId',
+          bearer: 'tok-bound',
+        );
+        expect(revoke.statusCode, 200);
+        expect(notifStore.lastRevocationScope, (sessionId, _bindingId));
+      },
+    );
 
     test(
       'enforces role boundaries: Customer/Owner allowed, Admin rejected (403), unauthenticated (401)',
@@ -929,6 +1064,8 @@ class _StubOAuthTokenProvider extends GoogleOAuth2TokenProvider {
 }
 
 class _FakeNotificationStore implements NotificationStore {
+  String? lastRegistrationSession;
+  (String?, String?)? lastRevocationScope;
   final Map<String, Map<String, String>> _devicesByUser = {};
   final Map<String, int> _customerEpochs = {};
   final Map<String, int> _stallEpochs = {};
@@ -975,7 +1112,9 @@ class _FakeNotificationStore implements NotificationStore {
     required String deviceId,
     required String fcmToken,
     String platform = 'android',
+    String? sessionId,
   }) async {
+    lastRegistrationSession = sessionId;
     _devicesByUser.putIfAbsent(userId, () => {})[deviceId] = fcmToken;
     return PushDeviceRegistration(
       id: 'reg-$deviceId',
@@ -984,6 +1123,7 @@ class _FakeNotificationStore implements NotificationStore {
       platform: platform,
       isActive: true,
       updatedAt: DateTime.now().toUtc(),
+      bindingId: sessionId == null ? null : _bindingId,
     );
   }
 
@@ -992,7 +1132,10 @@ class _FakeNotificationStore implements NotificationStore {
     required String userId,
     required String deviceId,
     bool rotateTopics = true,
+    String? sessionId,
+    String? bindingId,
   }) async {
+    lastRevocationScope = (sessionId, bindingId);
     final removed = _devicesByUser[userId]?.remove(deviceId) != null;
     if (rotateTopics) {
       _customerEpochs[userId] = (_customerEpochs[userId] ?? 1) + 1;
@@ -1096,6 +1239,7 @@ class _FakeNotificationStore implements NotificationStore {
     int retryDelaySeconds = 30,
     bool deactivateDevice = false,
     DateTime? now,
+    PendingPushDelivery? claimedDelivery,
   }) async {
     completedOutcomes[deliveryId] = outcome;
     if (deactivateDevice) {
@@ -1114,6 +1258,7 @@ class _FakeNotificationStore implements NotificationStore {
           recipientRole: 'customer',
           eventType: 'order_ready',
           deviceId: 'dev-cust',
+          bindingId: _bindingId,
           fcmToken: 'fcm_token_transient_123456789012',
           attemptCount: 2,
           maxAttempts: 5,
@@ -1157,12 +1302,18 @@ class _FakeAuthGateway implements AuthGateway {
     ),
   };
 
-  void addSessionToken(String token, String id, AccountRole role) {
+  void addSessionToken(
+    String token,
+    String id,
+    AccountRole role, {
+    String? sessionId,
+  }) {
     _tokens[token] = AuthAccount(
       id: id,
       email: '$id@example.test',
       displayName: 'User $id',
       role: role,
+      verifiedSessionId: sessionId,
     );
   }
 

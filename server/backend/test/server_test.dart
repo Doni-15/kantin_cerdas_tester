@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart';
 import 'package:test/test.dart';
 
-import 'config_test.dart' show validEnvironment;
+import 'support/valid_environment.dart' show validEnvironment;
 
 void main() {
   final bindAddress = InternetAddress.loopbackIPv4.address;

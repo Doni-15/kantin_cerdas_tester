@@ -11,6 +11,7 @@ class AuthAccount {
     this.suggestedName,
     this.googlePhoto,
     this.canManageCredentials = false,
+    this.verifiedSessionId,
   });
 
   final String id;
@@ -20,6 +21,9 @@ class AuthAccount {
   final String? suggestedName;
   final Uri? googlePhoto;
   final bool canManageCredentials;
+
+  /// Internal only, set by account() after token and session validation.
+  final String? verifiedSessionId;
 }
 
 class AuthSession {

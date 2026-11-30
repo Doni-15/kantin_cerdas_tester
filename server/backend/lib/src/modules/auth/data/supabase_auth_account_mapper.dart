@@ -1,7 +1,7 @@
 import 'package:kantin_cerdas_backend/src/modules/auth/domain/auth_gateway.dart';
 import 'package:supabase/supabase.dart';
 
-AuthAccount mapSupabaseUserToAccount(User user) {
+AuthAccount mapSupabaseUserToAccount(User user, {String? verifiedSessionId}) {
   final email = user.email;
   if (email == null || email.isEmpty || user.emailConfirmedAt == null) {
     throw AuthFailure.emailNotVerified;
@@ -38,6 +38,7 @@ AuthAccount mapSupabaseUserToAccount(User user) {
               : null),
     ),
     canManageCredentials: identities.any((item) => item.provider == 'email'),
+    verifiedSessionId: verifiedSessionId,
   );
 }
 

@@ -1,10 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:kantin_cerdas/core/storage/kc_storage_queue.dart';
 import 'package:crypto/crypto.dart';
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -13,7 +11,10 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:kantin_cerdas/core/config/app_config.dart';
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
 
-typedef ProfilePhoto = ({Uint8List bytes, String mimeType});
+import 'package:kantin_cerdas/features/auth/data/auth_profile_photo_picker.dart';
+
+export 'package:kantin_cerdas/features/auth/data/auth_profile_photo_picker.dart';
+
 typedef GoogleExchange = ({String code, String codeVerifier, String origin});
 
 final authPlatformProvider = Provider((ref) => AuthPlatform());
@@ -29,31 +30,8 @@ class AuthPlatform {
   static int _generation = 0;
   static bool _acceptStoredAttempt = true;
   static const _pendingKey = 'kc_google_pkce';
-  static const _imageTypes = XTypeGroup(
-    label: 'Foto profil',
-    extensions: ['jpg', 'jpeg', 'png', 'webp'],
-    mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
-  );
 
-  Future<ProfilePhoto?> pickPhoto() async {
-    final file = await openFile(acceptedTypeGroups: [_imageTypes]);
-    if (file == null) return null;
-    if (await file.length() > 2 * 1024 * 1024) {
-      throw const FormatException('Ukuran foto maksimal 2 MB.');
-    }
-    final mime =
-        file.mimeType ??
-        switch (file.name.split('.').last.toLowerCase()) {
-          'jpg' || 'jpeg' => 'image/jpeg',
-          'png' => 'image/png',
-          'webp' => 'image/webp',
-          _ => '',
-        };
-    if (!_imageTypes.mimeTypes!.contains(mime)) {
-      throw const FormatException('Pilih foto JPEG, PNG, atau WebP.');
-    }
-    return (bytes: await file.readAsBytes(), mimeType: mime);
-  }
+  Future<ProfilePhoto?> pickPhoto() => pickAuthProfilePhoto();
 
   String _randomToken() {
     final random = Random.secure();

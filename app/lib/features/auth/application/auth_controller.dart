@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kantin_cerdas/core/cache/kc_account_media_cache.dart';
@@ -605,27 +604,43 @@ class AuthController extends Notifier<AuthState> {
             state.screen == AuthScreen.registerStep1)) {
       return;
     }
+    final operation = _mutation = Object();
     final startEpoch = _sessionEpoch.current;
+    state = state.copyWith(
+      isGoogleSubmitting: true,
+      errorMessage: null,
+      statusMessage: null,
+      inactiveAccountNotice: null,
+    );
     try {
       final result = await ref
           .read(authPlatformProvider)
           .consumeGoogleCallback(uri);
       if (result == null ||
           !ref.mounted ||
+          _isLoggingOut ||
           !_sessionEpoch.isValid(startEpoch)) {
+        if (ref.mounted && !_isLoggingOut && identical(_mutation, operation)) {
+          state = state.copyWith(isGoogleSubmitting: false);
+        }
         return;
       }
-      await exchangeGooglePkce(
+      await _exchangeGooglePkceLocked(
+        operation: operation,
+        startEpoch: startEpoch,
         code: result.code,
         codeVerifier: result.codeVerifier,
         origin: result.origin,
       );
     } catch (_) {
-      if (ref.mounted && _sessionEpoch.isValid(startEpoch)) {
+      if (ref.mounted && !_isLoggingOut && _sessionEpoch.isValid(startEpoch)) {
         state = state.copyWith(
+          isGoogleSubmitting: false,
           errorMessage: 'Gagal memproses login Google. Coba lagi.',
         );
       }
+    } finally {
+      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
@@ -653,10 +668,12 @@ class AuthController extends Notifier<AuthState> {
         );
       }
     } finally {
-      if (ref.mounted && !_isLoggingOut && _sessionEpoch.isValid(startEpoch)) {
-        state = state.copyWith(isPickingPhoto: false);
+      if (identical(_mutation, operation)) {
+        if (ref.mounted && !_isLoggingOut) {
+          state = state.copyWith(isPickingPhoto: false);
+        }
+        _mutation = null;
       }
-      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
@@ -683,6 +700,26 @@ class AuthController extends Notifier<AuthState> {
       inactiveAccountNotice: null,
     );
     try {
+      await _exchangeGooglePkceLocked(
+        operation: operation,
+        startEpoch: startEpoch,
+        code: code,
+        codeVerifier: codeVerifier,
+        origin: origin,
+      );
+    } finally {
+      if (identical(_mutation, operation)) _mutation = null;
+    }
+  }
+
+  Future<void> _exchangeGooglePkceLocked({
+    required Object operation,
+    required int startEpoch,
+    required String code,
+    required String codeVerifier,
+    String? origin,
+  }) async {
+    try {
       final session = await _repository.exchangeGoogleCode(
         code: code,
         codeVerifier: codeVerifier,
@@ -691,6 +728,9 @@ class AuthController extends Notifier<AuthState> {
             (_config.supabaseUrl.isEmpty ? null : _config.supabaseUrl),
       );
       if (!ref.mounted || _isLoggingOut || !_sessionEpoch.isValid(startEpoch)) {
+        if (ref.mounted && !_isLoggingOut && identical(_mutation, operation)) {
+          state = state.copyWith(isGoogleSubmitting: false);
+        }
         return;
       }
       await _applyVerifiedSession(session, startEpoch, persist: true);
@@ -718,8 +758,6 @@ class AuthController extends Notifier<AuthState> {
         isGoogleSubmitting: false,
         errorMessage: 'Gagal memproses login Google. Silakan coba lagi.',
       );
-    } finally {
-      if (identical(_mutation, operation)) _mutation = null;
     }
   }
 
@@ -865,7 +903,12 @@ class AuthController extends Notifier<AuthState> {
         errorMessage: 'Gagal menyimpan foto profil. Silakan coba lagi.',
       );
     } finally {
-      if (identical(_mutation, operation)) _mutation = null;
+      if (identical(_mutation, operation)) {
+        if (ref.mounted && !_isLoggingOut && state.isUploadingPhoto) {
+          state = state.copyWith(isUploadingPhoto: false);
+        }
+        _mutation = null;
+      }
     }
   }
 
@@ -957,9 +1000,134 @@ class AuthController extends Notifier<AuthState> {
         );
       }
     } finally {
-      if (ref.mounted && !_isLoggingOut && _sessionEpoch.isValid(startEpoch)) {
-        state = state.copyWith(isUploadingPhoto: false);
+      if (identical(_mutation, operation)) {
+        if (ref.mounted && !_isLoggingOut && state.isUploadingPhoto) {
+          state = state.copyWith(isUploadingPhoto: false);
+        }
+        _mutation = null;
       }
+    }
+  }
+
+  Future<String?> changeAccountEmail(String currentPassword, String newEmail) =>
+      _changeAccountCredentials(
+        (repository, token) => repository.requestAccountEmailChange(
+          accessToken: token,
+          currentPassword: currentPassword,
+          newEmail: newEmail,
+        ),
+      );
+
+  Future<String?> changeAccountPassword(
+    String currentPassword,
+    String newPassword,
+  ) => _changeAccountCredentials(
+    (repository, token) => repository.changeAccountPassword(
+      accessToken: token,
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    ),
+  );
+
+  Future<String?> _changeAccountCredentials(
+    Future<void> Function(AuthRepository repository, String token) change,
+  ) async {
+    final session = state.session;
+    if (!state.isAuthenticated || session == null) {
+      return 'Masuk kembali untuk mengubah kredensial akun.';
+    }
+    if (!session.account.canManageCredentials) {
+      return 'Akun ini dikelola melalui Google.';
+    }
+    return _runCredentialAction((repository, _) async {
+      try {
+        await change(repository, session.accessToken);
+      } on KcApiException catch (error) {
+        if (error.code == 'INVALID_CREDENTIALS') {
+          throw const KcApiException(
+            statusCode: 401,
+            code: 'CURRENT_PASSWORD_MISMATCH',
+            message: 'Kata sandi saat ini tidak cocok.',
+          );
+        }
+        rethrow;
+      }
+    });
+  }
+
+  /// Satu tautan dapat merupakan salah satu tahap Secure Email Change.
+  /// Respons konfirmasi Shelf tidak membawa kredensial atau status final.
+  Future<String?> confirmAccountEmailChange(String tokenHash) {
+    final accountId = state.account?.id;
+    return _runCredentialAction((repository, isCurrent) async {
+      await repository.confirmAccountEmailChange(tokenHash: tokenHash);
+      final token = isCurrent() ? state.session?.accessToken : null;
+      if (token == null || accountId == null) return;
+      final AuthAccountDto updated;
+      try {
+        updated = await repository.getMe(accessToken: token, fresh: true);
+      } on KcApiException {
+        // Konfirmasi diterima. Kegagalan refresh profil tidak membatalkannya.
+        return;
+      } on FormatException {
+        return;
+      }
+      if (!isCurrent() ||
+          updated.id != accountId ||
+          state.account?.id != accountId) {
+        return;
+      }
+      final session = state.session;
+      if (session == null || session.accessToken != token) return;
+      if (updated.role != session.account.role ||
+          updated.profileComplete != session.account.profileComplete) {
+        _previousBearer = null;
+        _sessionEpoch.beginSession(accountId);
+      }
+      state = state.copyWith(
+        screen: updated.profileComplete
+            ? AuthScreen.authenticated
+            : AuthScreen.registerStep2,
+        account: updated,
+        session: AuthSessionDto(
+          accessToken: session.accessToken,
+          refreshToken: session.refreshToken,
+          expiresAt: session.expiresAt,
+          account: updated,
+        ),
+      );
+    });
+  }
+
+  Future<String?> _runCredentialAction(
+    Future<void> Function(AuthRepository repository, bool Function() isCurrent)
+    run,
+  ) async {
+    if (_isLoggingOut) return 'Sesi akun telah berubah. Masuk kembali.';
+    if (_mutationInFlight) {
+      return 'Tunggu tindakan akun yang sedang berlangsung.';
+    }
+    final scope = ref;
+    final epoch = _sessionEpoch;
+    final startEpoch = epoch.current;
+    final operation = _mutation = Object();
+    bool isCurrent() =>
+        scope.mounted &&
+        epoch.isValid(startEpoch) &&
+        identical(_mutation, operation);
+
+    try {
+      await run(_repository, isCurrent);
+      return isCurrent() ? null : 'Sesi akun telah berubah. Masuk kembali.';
+    } on KcApiException catch (error) {
+      return isCurrent()
+          ? error.safeUserMessage
+          : 'Sesi akun telah berubah. Masuk kembali.';
+    } catch (_) {
+      return isCurrent()
+          ? 'Tindakan akun belum dapat diselesaikan. Coba lagi.'
+          : 'Sesi akun telah berubah. Masuk kembali.';
+    } finally {
       if (identical(_mutation, operation)) _mutation = null;
     }
   }
@@ -1386,69 +1554,3 @@ class AuthController extends Notifier<AuthState> {
 final authControllerProvider = NotifierProvider<AuthController, AuthState>(
   AuthController.new,
 );
-
-final authPhotoPreviewProvider = Provider<ImageProvider<Object>?>((ref) {
-  final state = ref.watch(authControllerProvider);
-  if (state.pendingPhotoBytes != null) {
-    return MemoryImage(state.pendingPhotoBytes!);
-  }
-  if (state.profilePhotoBytes != null) {
-    return MemoryImage(state.profilePhotoBytes!);
-  }
-  final googlePhoto = state.account?.googlePhoto;
-  if (state.usingGoogleDefaultPhoto && googlePhoto != null) {
-    return NetworkImage(googlePhoto.toString());
-  }
-  return null;
-});
-
-final savedProfilePhotoProvider = FutureProvider<ImageProvider<Object>?>((
-  ref,
-) async {
-  final saved = ref.watch(
-    authControllerProvider.select((s) => s.profilePhotoBytes),
-  );
-  if (saved != null) return MemoryImage(saved);
-  final scope = ref.watch(
-    authControllerProvider.select(
-      (s) => s.isLoggingOut
-          ? null
-          : (accountId: s.account?.id, hasPhoto: s.account?.hasPhoto == true),
-    ),
-  );
-  final accountId = scope?.accountId;
-  if (accountId == null || accountId.isEmpty || scope?.hasPhoto != true) {
-    return null;
-  }
-
-  final envOrigin = ref.read(kcAppConfigProvider).apiBaseUrl;
-  final mediaCache = ref.read(kcAccountMediaCacheProvider);
-  final cached = mediaCache.get(
-    envOrigin: envOrigin,
-    accountId: accountId,
-    resourceKey: 'profile_photo',
-  );
-  if (cached != null) return MemoryImage(cached);
-
-  final token = ref.read(authControllerProvider).session?.accessToken;
-  if (token == null || token.isEmpty) return null;
-
-  final epoch = ref.read(kcSessionEpochProvider).current;
-  final bytes = await ref
-      .read(authRepositoryProvider)
-      .getProfilePhoto(accessToken: token);
-  if (!ref.mounted || !ref.read(kcSessionEpochProvider).isValid(epoch)) {
-    return null;
-  }
-  final currentAccountId = ref.read(authControllerProvider).account?.id;
-  if (currentAccountId != accountId || bytes == null || bytes.isEmpty) {
-    return null;
-  }
-  mediaCache.put(
-    envOrigin: envOrigin,
-    accountId: accountId,
-    resourceKey: 'profile_photo',
-    bytes: bytes,
-  );
-  return MemoryImage(bytes);
-});

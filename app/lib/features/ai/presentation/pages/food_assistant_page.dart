@@ -47,6 +47,7 @@ class FoodAssistantPage extends StatefulWidget {
 class _FoodAssistantPageState extends State<FoodAssistantPage> {
   final _inputController = TextEditingController();
   final _scrollController = ScrollController();
+  bool _isConfirmingClear = false;
 
   @override
   void dispose() {
@@ -82,24 +83,29 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
 
   Future<void> _confirmClearHistory() async {
     final clear = widget.onClearHistory;
-    if (clear == null || widget.aiState.isSending) return;
-    final confirmed = await KcConfirmSheet.show(
-      context,
-      title: 'Hapus riwayat percakapan?',
-      description:
-          'Percakapan Food Assistant di perangkat ini akan dihapus dari sesi akunmu.',
-      confirmLabel: 'Hapus',
-      cancelLabel: 'Batal',
-      isDestructive: true,
-    );
-    if (confirmed == true && mounted) {
-      clear();
+    if (clear == null || widget.aiState.isSending || _isConfirmingClear) return;
+    _isConfirmingClear = true;
+    try {
+      final confirmed = await KcConfirmSheet.show(
+        context,
+        title: 'Hapus riwayat percakapan?',
+        description:
+            'Percakapan Food Assistant di perangkat ini akan dihapus dari sesi akunmu.',
+        confirmLabel: 'Hapus',
+        cancelLabel: 'Batal',
+        isDestructive: true,
+      );
+      if (confirmed == true && mounted && !widget.aiState.isSending) {
+        clear();
+      }
+    } finally {
+      _isConfirmingClear = false;
     }
   }
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scrollController.hasClients) return;
+      if (!mounted || !_scrollController.hasClients) return;
       _scrollController.animateTo(
         _scrollController.position.maxScrollExtent,
         duration: const Duration(milliseconds: 220),
@@ -184,6 +190,7 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
               _FallbackBanner(
                 quota: quota,
                 reasonMessage: state.statusSnapshot?.reasonMessage,
+                isSending: state.isSending,
                 onSearchCatalog: widget.onSearchCatalogFallback != null
                     ? _submitCatalogFallback
                     : null,
@@ -266,11 +273,13 @@ class _FallbackBanner extends StatelessWidget {
   const _FallbackBanner({
     required this.quota,
     required this.reasonMessage,
+    this.isSending = false,
     this.onSearchCatalog,
   });
 
   final AiQuotaSnapshotDto? quota;
   final String? reasonMessage;
+  final bool isSending;
   final VoidCallback? onSearchCatalog;
 
   @override
@@ -309,7 +318,7 @@ class _FallbackBanner extends StatelessWidget {
           if (onSearchCatalog != null) ...[
             const SizedBox(width: KcSpacing.xs),
             TextButton(
-              onPressed: onSearchCatalog,
+              onPressed: isSending ? null : onSearchCatalog,
               child: const Text('Cari Katalog'),
             ),
           ],

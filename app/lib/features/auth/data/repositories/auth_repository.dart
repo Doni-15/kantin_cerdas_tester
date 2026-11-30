@@ -35,7 +35,10 @@ abstract interface class AuthRepository {
 
   Future<void> logout({required String accessToken});
 
-  Future<AuthAccountDto> getMe({required String accessToken});
+  Future<AuthAccountDto> getMe({
+    required String accessToken,
+    bool fresh = false,
+  });
 
   Future<AuthAccountDto> updateProfileName({
     required String accessToken,
@@ -51,6 +54,20 @@ abstract interface class AuthRepository {
   });
 
   Future<Uint8List> importGoogleProfilePhoto({required String accessToken});
+
+  Future<void> requestAccountEmailChange({
+    required String accessToken,
+    required String currentPassword,
+    required String newEmail,
+  });
+
+  Future<void> changeAccountPassword({
+    required String accessToken,
+    required String currentPassword,
+    required String newPassword,
+  });
+
+  Future<void> confirmAccountEmailChange({required String tokenHash});
 
   Future<void> requestPasswordReset({required String email});
 
@@ -164,11 +181,14 @@ class HttpAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<AuthAccountDto> getMe({required String accessToken}) async {
+  Future<AuthAccountDto> getMe({
+    required String accessToken,
+    bool fresh = false,
+  }) async {
     final data = await _client.getJson(
       '/auth/me',
       bearerToken: accessToken,
-      deduplicate: true,
+      deduplicate: !fresh,
     );
     return AuthAccountDto.fromJson(_requireMap(data));
   }
@@ -214,6 +234,43 @@ class HttpAuthRepository implements AuthRepository {
     return _client.postBytes(
       '/auth/profile/photo/google',
       bearerToken: accessToken,
+    );
+  }
+
+  @override
+  Future<void> requestAccountEmailChange({
+    required String accessToken,
+    required String currentPassword,
+    required String newEmail,
+  }) async {
+    final data = await _client.postJson(
+      '/auth/account/email',
+      bearerToken: accessToken,
+      body: {'password': currentPassword, 'email': newEmail.trim()},
+    );
+    if (_requireMap(data)['next'] != 'check_email') {
+      throw KcApiException.invalidResponse();
+    }
+  }
+
+  @override
+  Future<void> changeAccountPassword({
+    required String accessToken,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _client.postJson(
+      '/auth/account/password',
+      bearerToken: accessToken,
+      body: {'password': currentPassword, 'new_password': newPassword},
+    );
+  }
+
+  @override
+  Future<void> confirmAccountEmailChange({required String tokenHash}) async {
+    await _client.postJson(
+      '/auth/account/email/confirm',
+      body: {'token_hash': tokenHash},
     );
   }
 

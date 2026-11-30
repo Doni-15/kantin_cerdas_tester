@@ -1,3 +1,4 @@
+import 'package:kantin_cerdas/shared/widgets/kc_credential_actions.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_logout_guard.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_password_reset_action.dart';
 import 'package:flutter/material.dart';
@@ -22,6 +23,8 @@ class AdminAccountPage extends StatelessWidget {
     required this.onLogout,
     this.isLoggingOut = false,
     this.onRequestPasswordReset,
+    this.onChangeEmail,
+    this.onChangePassword,
     this.appVersionLabel,
   });
 
@@ -31,6 +34,8 @@ class AdminAccountPage extends StatelessWidget {
   final VoidCallback onLogout;
   final bool isLoggingOut;
   final VoidCallback? onRequestPasswordReset;
+  final KcChangeCredential? onChangeEmail;
+  final KcChangeCredential? onChangePassword;
   final String? appVersionLabel;
 
   String _initials(String name) {
@@ -50,7 +55,7 @@ class AdminAccountPage extends StatelessWidget {
       cancelLabel: 'Batal',
       isDestructive: true,
     );
-    if (confirmed == true) {
+    if (confirmed == true && context.mounted && !isLoggingOut) {
       onLogout();
     }
   }
@@ -166,6 +171,11 @@ class AdminAccountPage extends StatelessWidget {
                             style: textTheme.bodyMedium,
                           ),
                           const SizedBox(height: KcSpacing.sm),
+                          KcCredentialActions(
+                            onChangeEmail: onChangeEmail,
+                            onChangePassword: onChangePassword,
+                            isDisabled: isLoggingOut,
+                          ),
                           ConstrainedBox(
                             constraints: const BoxConstraints(
                               minHeight: KcSizes.minimumTouchTarget,

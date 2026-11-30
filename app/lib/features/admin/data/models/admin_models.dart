@@ -1,6 +1,6 @@
 import 'package:kantin_cerdas/features/auth/data/models/auth_models.dart';
 import 'package:kantin_cerdas/features/customer/data/models/customer_models.dart';
-import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
+import 'package:kantin_cerdas/shared/utils/kc_status_tone.dart';
 
 export 'package:kantin_cerdas/features/auth/data/models/auth_models.dart'
     show KcAccountRole;

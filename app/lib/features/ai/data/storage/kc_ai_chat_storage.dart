@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:kantin_cerdas/core/storage/kc_storage_queue.dart';
-import 'package:kantin_cerdas/features/ai/application/ai_state.dart';
+import 'package:kantin_cerdas/features/ai/data/models/ai_chat_message.dart';
 
 /// Kontrak penyimpanan lokal riwayat percakapan Food Assistant per akun.
 ///

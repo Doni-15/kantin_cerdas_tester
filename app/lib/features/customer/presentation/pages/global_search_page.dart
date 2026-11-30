@@ -20,11 +20,13 @@ class GlobalSearchPage extends StatefulWidget {
     required this.onCleared,
     required this.onOpenStall,
     required this.onOpenMenu,
+    this.onSubmitted,
     this.initialQuery,
   });
 
   final CustomerSearchState searchState;
   final ValueChanged<String> onQueryChanged;
+  final ValueChanged<String>? onSubmitted;
   final VoidCallback onCleared;
   final ValueChanged<CatalogStallDto> onOpenStall;
   final ValueChanged<CatalogMenuItemDto> onOpenMenu;
@@ -96,7 +98,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
                     controller: _controller,
                     hintText: 'Cari kantin atau makanan...',
                     onChanged: widget.onQueryChanged,
-                    onSubmitted: widget.onQueryChanged,
+                    onSubmitted: widget.onSubmitted ?? widget.onQueryChanged,
                     onCleared: widget.onCleared,
                   ),
                 ],
@@ -127,7 +129,9 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
                 title: 'Pencarian gagal',
                 description: state.errorMessage,
                 actionLabel: 'Coba Lagi',
-                onAction: () => widget.onQueryChanged(_controller.text),
+                onAction: () => (widget.onSubmitted ?? widget.onQueryChanged)(
+                  _controller.text,
+                ),
               ),
             )
           else if (state.isEmptyResults)

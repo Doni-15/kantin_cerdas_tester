@@ -1,73 +1,7 @@
-import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
+import 'package:kantin_cerdas/shared/order_status.dart';
+import 'package:kantin_cerdas/shared/utils/kc_status_tone.dart';
 
-/// Seluruh 9 status pesanan resmi (3 aktif + 6 terminal termasuk `Gagal Diambil`,
-/// ORDER-001 s.d. ORDER-017A + amendemen ORDER-013B).
-enum KcOrderStatus {
-  menungguKonfirmasi('menunggu_konfirmasi', 'Menunggu Konfirmasi', true),
-  diproses('diproses', 'Diproses', true),
-  siapDiambil('siap_diambil', 'Siap Diambil', true),
-  selesai('selesai', 'Selesai', false),
-  dibatalkan('dibatalkan', 'Dibatalkan', false),
-  ditolak('ditolak', 'Ditolak', false),
-  gagalDipenuhi('gagal_dipenuhi', 'Gagal Dipenuhi', false),
-  tidakDiambil('tidak_diambil', 'Tidak Diambil', false),
-  gagalDiambil('gagal_diambil', 'Gagal Diambil', false);
-
-  const KcOrderStatus(this.wireValue, this.label, this.isActive);
-
-  final String wireValue;
-  final String label;
-  final bool isActive;
-
-  bool get isTerminal => !isActive;
-
-  /// Barcode Code 128 HANYA boleh ditampilkan pada status `Siap Diambil`.
-  bool get showsBarcode => this == KcOrderStatus.siapDiambil;
-
-  bool get showsReason =>
-      this == KcOrderStatus.ditolak ||
-      this == KcOrderStatus.gagalDipenuhi ||
-      this == KcOrderStatus.gagalDiambil;
-
-  KcStatusTone get statusTone => switch (this) {
-    KcOrderStatus.menungguKonfirmasi => KcStatusTone.waiting,
-    KcOrderStatus.diproses => KcStatusTone.processing,
-    KcOrderStatus.siapDiambil => KcStatusTone.ready,
-    KcOrderStatus.selesai => KcStatusTone.completed,
-    KcOrderStatus.dibatalkan ||
-    KcOrderStatus.ditolak ||
-    KcOrderStatus.gagalDipenuhi ||
-    KcOrderStatus.tidakDiambil ||
-    KcOrderStatus.gagalDiambil => KcStatusTone.error,
-  };
-
-  static KcOrderStatus fromWireValue(String raw) {
-    final normalized = raw.trim().toLowerCase();
-    for (final value in KcOrderStatus.values) {
-      if (value.wireValue == normalized) return value;
-    }
-    throw FormatException('Status pesanan tidak dikenal: $raw');
-  }
-}
-
-/// Status pembayaran resmi (`Lunas` hanya untuk pesanan `Selesai`).
-enum KcPaymentStatus {
-  belumLunas('belum_lunas', 'Belum Lunas'),
-  lunas('lunas', 'Lunas');
-
-  const KcPaymentStatus(this.wireValue, this.label);
-
-  final String wireValue;
-  final String label;
-
-  static KcPaymentStatus fromWireValue(String raw) {
-    return switch (raw.trim().toLowerCase()) {
-      'lunas' => KcPaymentStatus.lunas,
-      'belum_lunas' => KcPaymentStatus.belumLunas,
-      _ => throw FormatException('Status pembayaran tidak dikenal: $raw'),
-    };
-  }
-}
+export 'package:kantin_cerdas/shared/order_status.dart';
 
 /// Status resmi pengajuan menjadi Pemilik Kantin (`ADMIN-001`, `ADMIN-002`).
 enum OwnerApplicationStatus {
@@ -395,6 +329,43 @@ class CustomerCartDto {
   final bool canCheckout;
 
   bool get isEmpty => items.isEmpty;
+
+  /// Total kuantitas untuk suatu `menuItemId` pada keranjang saat ini
+  /// (menjumlahkan seluruh baris bila ada catatan berbeda untuk menu yang sama).
+  int quantityForMenu(String menuItemId) {
+    var total = 0;
+    for (final item in items) {
+      if (item.menuItemId == menuItemId) {
+        total += item.quantity;
+      }
+    }
+    return total;
+  }
+
+  /// Baris item untuk `menuItemId` yang tidak memiliki catatan khusus.
+  CustomerCartItemDto? plainItemForMenu(String menuItemId) {
+    for (final item in items) {
+      if (item.menuItemId == menuItemId &&
+          (item.itemNote == null || item.itemNote!.trim().isEmpty)) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  /// Target aman saat mengurangi kuantitas inline untuk `menuItemId`:
+  /// prioritaskan baris tanpa catatan, atau baris terakhir jika semuanya bercatatan.
+  CustomerCartItemDto? decrementTargetForMenu(String menuItemId) {
+    final plain = plainItemForMenu(menuItemId);
+    if (plain != null) return plain;
+    CustomerCartItemDto? lastMatch;
+    for (final item in items) {
+      if (item.menuItemId == menuItemId) {
+        lastMatch = item;
+      }
+    }
+    return lastMatch;
+  }
 
   bool get hasPriceChanges =>
       items.any((item) => item.priceChanged) ||

@@ -10,11 +10,11 @@
 | Komponen | Berkas | Status | Keterangan |
 | --- | --- | --- | --- |
 | Backend Multi-Stage Dockerfile | `server/backend/Dockerfile`, `docker-entrypoint.sh`, `.dockerignore` | **PREPARED & TESTED (Lokal)** | Build AOT `bin/server.dart` pada `dart:3.12.2` -> `debian:13.6-slim`, non-root UID `10001`, mendukung Railway `PORT` & `0.0.0.0` tanpa mengubah source Dart |
-| GitHub Actions CI | `.github/workflows/ci.yml` | **PREPARED (YAML Validated Locally)** / **NOT ACTIVATED (Remote)** | Menjalankan hygiene/whitespace (+ blokir legacy `cd-release.yml`), Dart backend analyze+test, PostgreSQL 16 migrations+SQL tests, Flutter analyze+test, Android Debug APK, Docker build+Railway Host/healthcheck smoke, dan `CI Required Gate`; eksekusi runner GitHub menunggu push branch |
+| GitHub Actions CI | `.github/workflows/ci.yml` | **PREPARED** | Menjalankan hygiene, Dart backend, PostgreSQL 16, Flutter, APK debug dan rilis smoke, Docker, serta `CI Required Gate`. Verifikasi runner GitHub menunggu eksekusi pada revisi yang disetujui. |
 | Railway CD Config-as-Code | `server/backend/railway.json` | **PREPARED** / **NOT ACTIVATED** | Target 1 service modular monolith (`Root Directory = /server/backend`, `Railway Config File Path = /server/backend/railway.json`, `/v1/health`); autodeploy & `Wait for CI` belum diaktifkan |
-| Android APK Build Workflow | `.github/workflows/android-apk-prepare.yml` | **PREPARED** / **NOT ACTIVATED** | Trigger manual (`workflow_dispatch`) untuk verifikasi build `2.0.0` tanpa menerbitkan GitHub Release dan tanpa membuat keystore baru |
+| Android APK CI Smoke | `.github/workflows/ci.yml` | **PREPARED** | CI memakai kunci sekali pakai dan host fixture. APK smoke tidak diunggah atau diterbitkan. |
 | Supabase Hosted Migration & Config | `server/supabase/migrations/*.sql` | **BLOCKED / NOT ACTIVATED** | Belum diterapkan ke proyek Supabase hosted (kebijakan READ-ONLY) |
-| Production Keystore & Release Signing | `app/android/app/build.gradle.kts` (`key.properties`) | **BLOCKED / NOT ACTIVATED** | Identitas aplikasi `com.kantincerdas.app` sudah siap membaca `android/key.properties`; GitHub Secrets keystore produksi belum disediakan |
+| Production Keystore & Release Signing | `app/android/app/build.gradle.kts` | **BLOCKED** | Paket distribusi `id.kantincerdas.app`; build resmi menunggu keystore pemilik, URL HTTPS dan konfigurasi App Links terverifikasi. |
 
 ---
 
@@ -52,8 +52,8 @@ docker run --rm --network host \
 - **Syarat PASS (Seluruh Job Wajib `success`):**
   1. `hygiene`: memastikan tidak ada `.env` / `key.properties` / `*.jks` / `*.keystore` yang ter-track di Git, serta menjalankan `git diff --check` atas rentang commit/PR.
   2. `backend`: `dart pub get --enforce-lockfile` -> `dart analyze --fatal-infos --fatal-warnings` -> `dart test`.
-  3. `sql-migrations`: menjalankan `provider_schema.sql` -> seluruh `server/supabase/migrations/*.sql` urut -> `auth.sql`, `owner.sql`, `catalog_compat.sql`, `customer.sql`, `admin.sql`, `ai.sql` pada service container `postgres:16` disposable.
-  4. `flutter`: `flutter pub get --enforce-lockfile` -> `flutter analyze --no-pub --fatal-infos --fatal-warnings lib test` -> `flutter test --no-pub`.
+  3. `sql-migrations`: menjalankan fixture provider, seluruh migrasi berurutan, `verify_initial_schema.sql` dan setiap suite SQL pada service container PostgreSQL 16 sekali pakai. `catalog.sql` dijalankan seusai migrasi katalog awal dan sebelum migrasi Owner.
+  4. `flutter`: menjalankan resolusi lockfile, format, analyzer fatal, tes Flutter, APK debug dan build rilis smoke dengan kunci sekali pakai. Memeriksa guard signing, sertifikat APK, ID aplikasi dan host App Links di manifest. Workflow tidak menggunakan keystore resmi di pull request.
   5. `docker-backend`: membangun `server/backend/Dockerfile`, memeriksa user non-root (`UID != 0`), memastikan `/app/.env` tidak ada di image, serta memverifikasi container hidup dengan `PORT=18080` dan `/v1/health` mengembalikan `"status":"ok"`.
   6. `ci-gate`: gerbang tunggal (`if: always()`) yang **gagal apabila ada job yang bukan `success`** (tidak pernah meloloskan status `skipped`).
 
@@ -92,21 +92,37 @@ docker run --rm --network host \
 
 ---
 
-## 6. Mekanisme APK Build & GitHub Releases (`v2.0.0`)
+## 6. Build APK Android
 
-- **Identitas & Signing Existing (`app/android/app/build.gradle.kts`):**
-  - `applicationId` / `namespace`: `com.kantincerdas.app`
-  - Java/Kotlin target: **Java 17**, Gradle **9.1.0**, AGP **9.0.1**, Kotlin **2.3.20**, Flutter **3.44.9**
-  - `build.gradle.kts` sudah mendukung `app/android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) dan `AUTH_EMAIL_LINK_HOST` manifest placeholder.
-  - `app/android/.gitignore` sudah mengabaikan `key.properties`, `*.jks`, dan `*.keystore`.
-- **Workflow Persiapan (`.github/workflows/android-apk-prepare.yml`):**
-  - Hanya berjalan manual via `workflow_dispatch`, wajib lulus `flutter analyze` & `flutter test` terlebih dahulu, menggunakan `--build-name=2.0.0` & `--build-number=<N>`, menghasilkan `SHA256SUMS.txt`, menghapus berkas signing sementara pada `if: always()`, dan mengunggah artifact privat (`7` hari) **tanpa menerbitkan GitHub Release**.
-- **GitHub Secrets yang Dibutuhkan Nanti (untuk mode signed release):**
-  - `ANDROID_KEYSTORE_BASE64` (encode base64 dari keystore rilis resmi pemilik proyek — **bukan** keystore acak dari CI)
-  - `ANDROID_KEYSTORE_PASSWORD`
-  - `ANDROID_KEY_ALIAS`
-  - `ANDROID_KEY_PASSWORD`
-- **Aktivasi GitHub Release (Saat v2.0.0 Siap Nanti):** Setelah seluruh QA perangkat fisik & hosted lulus, buat workflow/tag trigger terpisah atau tambahkan langkah `gh release create` setelah verifikasi signature & checksum, lalu barulah buat tag `v2.0.0`.
+Gunakan Flutter 3.44.9 dengan Dart 3.12.2, Android SDK 36 dan Java 17. Jalankan `flutter pub get --enforce-lockfile`, format, analisis dan tes sebelum membuat APK. Paket distribusi dan namespace adalah `id.kantincerdas.app`.
+
+### Distribusi dan QA hosted
+
+Siapkan `KC_RELEASE_STORE_FILE` (lokasi absolut keystore), `KC_RELEASE_STORE_PASSWORD`, `KC_RELEASE_KEY_ALIAS` dan `KC_RELEASE_KEY_PASSWORD` pada lingkungan proses yang berizin. Simpan keystore di luar repositori. Gunakan fasilitas injeksi rahasia setempat untuk kedua password. Keempat variabel dipakai oleh Gradle dan tidak masuk Dart define.
+
+Dari `app/`, isi dua variabel publik dengan URL HTTPS Shelf dan hostname App Links dari lingkungan yang sama.
+
+```sh
+flutter build apk --release --no-pub \
+  --dart-define=API_BASE_URL="$KC_DISTRIBUTION_SHELF_URL" \
+  --dart-define=AUTH_EMAIL_LINK_HOST="$KC_DISTRIBUTION_AUTH_HOST"
+```
+
+Jalur distribusi mengharuskan HTTPS dengan hostname publik, hostname App Links dan signing yang lengkap. Tambahkan `--dart-define=AUTH_GOOGLE_ENABLED=true` dan `--dart-define=SUPABASE_URL=...` hanya untuk lingkungan yang sudah dikonfigurasi. Gradle menggunakan `AUTH_EMAIL_LINK_HOST` dari Dart define yang sama dengan aplikasi.
+
+Periksa APK dengan `apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk`. Cocokkan SHA-256 sertifikat dengan catatan resmi pemilik dan asosiasi pada [runbook Auth](../../AUTH.md#android-app-links). Catat checksum APK dengan `sha256sum` dan verifikasi cold start serta App Links dengan APK yang ditandatangani itu. CI smoke tidak memvalidasi identitas produksi, keterjangkauan host, atau pengiriman email.
+
+### Release-mode QA di loopback
+
+Dari `app/`, gunakan Shelf lokal yang terisolasi dan port yang dipakai runner.
+
+```sh
+flutter build apk --release --no-pub \
+  --dart-define=KC_LOCAL_QA=true \
+  --dart-define=API_BASE_URL=http://10.0.2.2:18859
+```
+
+Profil ini memakai signing debug, paket `id.kantincerdas.app.localqa`, dan skema callback Android `id.kantincerdas.localqa.oauth`. Untuk `adb reverse`, gunakan `http://127.0.0.1:<port>` dengan port yang sudah diteruskan. Host App Links, Supabase URL di klien, dan Google login harus kosong atau nonaktif pada profil ini. APK QA dan distribusi ditulis ke `build/app/outputs/flutter-apk/app-release.apk`. Identifikasi setiap salinan berdasarkan paket serta sertifikatnya sebelum pemasangan.
 
 ---
 
@@ -117,7 +133,7 @@ docker run --rm --network host \
 | `INFRA-DEP-001` | Eksekusi nyata `.github/workflows/ci.yml` pada GitHub Actions runner | `NOT ACTIVATED` | Review lokal, commit, & push branch ke GitHub | Seluruh 6 job (`hygiene`..`ci-gate`) lulus hijau di GitHub Actions |
 | `INFRA-DEP-002` | Koneksi Railway Service + Variables + aktifkan `Wait for CI` | `NOT ACTIVATED` | `INFRA-DEP-001` & Supabase hosted siap | Deploy otomatis hanya berjalan sesudah `CI Required Gate` lulus dan `/v1/health` 200 di domain Railway |
 | `INFRA-DEP-003` | Penerapan 8 migrasi & konfigurasi SMTP/Redirect URLs di Supabase Hosted | `BLOCKED` | Window deployment & akses proyek Supabase baru | Semua migrasi `20261118000001..20261122000002` sukses & uji `A1`–`A4` lulus |
-| `INFRA-DEP-004` | Penyimpanan keystore produksi resmi di GitHub Secrets | `BLOCKED` | Keystore resmi pemilik proyek + migrasi terkoordinasi `id.kantincerdas.app` | `android-apk-prepare.yml` mode `release_prepare` sukses menghasilkan APK tersign + `SHA256SUMS.txt` |
+| `INFRA-DEP-004` | Menyiapkan signing resmi dan APK distribusi | `BLOCKED` | Keystore resmi pemilik proyek dan hostname HTTPS yang disetujui | APK distribusi lolos verifikasi sertifikat, checksum, cold start perangkat, dan App Links |
 | `INFRA-DEP-005` | Publikasi APK `v2.0.0` melalui GitHub Releases & tag `v2.0.0` | `NOT ACTIVATED` | `INFRA-DEP-002`, `INFRA-DEP-003`, `INFRA-DEP-004`, QA perangkat fisik | Tag `v2.0.0` & GitHub Release memuat APK signed + SHA-256 terverifikasi |
 | `INFRA-DEP-006` | Penyelarasan whitespace legacy (`server.dart`, `bootstrap.dart`, `router.dart`) sebelum commit final | `PREPARED` | Persetujuan pemilik repo (saat ini file legacy READ-ONLY) | `git diff --check` global bersih tanpa warning trailing whitespace |
 
@@ -130,4 +146,4 @@ docker run --rm --network host \
 - [ ] Aktifkan Branch Protection pada branch deployment target dengan required check `CI Required Gate`.
 - [ ] Terapkan seluruh migration SQL ke Supabase hosted, verifikasi Storage/Auth/SMTP/App Links, dan jalankan uji `A1`–`A4`.
 - [ ] Konfigurasi service Railway (`Root Directory = server/backend`), isi seluruh Secrets/Variables, aktifkan **Wait for CI**, dan verifikasi `/v1/health` + smoke test end-to-end.
-- [ ] Pasang 4 secret signing Android di GitHub Secrets, uji `android-apk-prepare.yml` (`release_dry_run`), verifikasi instalasi APK pada perangkat Android fisik, lalu aktifkan publikasi GitHub Release `v2.0.0`.
+- [ ] Siapkan keystore resmi, verifikasi instalasi APK pada perangkat Android fisik dan catat sertifikat serta checksum sebelum mempertimbangkan publikasi.

@@ -40,7 +40,7 @@ class AdminApplicationDetailPage extends StatelessWidget {
       confirmLabel: 'Setujui Pengajuan',
       cancelLabel: 'Batal',
     );
-    if (confirmed == true) {
+    if (confirmed == true && context.mounted && !isMutating) {
       onApprove();
     }
   }
@@ -55,7 +55,10 @@ class AdminApplicationDetailPage extends StatelessWidget {
       hintText: 'Contoh: Akun masih memiliki pesanan aktif',
       confirmLabel: 'Tolak Pengajuan',
     );
-    if (reason != null && reason.trim().isNotEmpty) {
+    if (reason != null &&
+        reason.trim().isNotEmpty &&
+        context.mounted &&
+        !isMutating) {
       onReject(reason.trim());
     }
   }

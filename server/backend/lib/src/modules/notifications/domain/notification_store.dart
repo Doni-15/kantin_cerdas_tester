@@ -6,12 +6,15 @@ abstract interface class NotificationStore {
     required String deviceId,
     required String fcmToken,
     String platform = 'android',
+    String? sessionId,
   });
 
   Future<bool> revokePushDevice({
     required String userId,
     required String deviceId,
     bool rotateTopics = true,
+    String? sessionId,
+    String? bindingId,
   });
 
   Future<RealtimeChannelGrant> getChannelGrant(String userId);
@@ -42,5 +45,6 @@ abstract interface class NotificationStore {
     int retryDelaySeconds = 30,
     bool deactivateDevice = false,
     DateTime? now,
+    PendingPushDelivery? claimedDelivery,
   });
 }

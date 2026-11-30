@@ -27,9 +27,10 @@ class KantinCerdasApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(kcThemeModeProvider);
+    final router = ref.watch(kcAppRouterProvider);
 
     return MaterialApp.router(
-      routerConfig: ref.watch(kcAppRouterProvider),
+      routerConfig: router,
       title: appTitle,
       debugShowCheckedModeBanner: false,
       theme: KcTheme.light,
@@ -45,6 +46,7 @@ class KantinCerdasApp extends ConsumerWidget {
       builder: (_, child) => KantinCerdasRoot(
         autoRestoreSession: autoRestoreSession,
         initialDeepLink: initialDeepLink,
+        rootNavigatorKey: router.routerDelegate.navigatorKey,
         child: child!,
       ),
     );

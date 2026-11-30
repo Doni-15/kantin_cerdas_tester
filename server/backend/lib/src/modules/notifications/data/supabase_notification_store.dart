@@ -18,13 +18,20 @@ class SupabaseNotificationStore implements NotificationStore {
     required String deviceId,
     required String fcmToken,
     String platform = 'android',
+    String? sessionId,
   }) async {
-    final map = await _rpcObject('kc_rt_register_push_device', {
-      'p_user_id': userId,
-      'p_device_id': deviceId,
-      'p_fcm_token': fcmToken,
-      'p_platform': platform,
-    });
+    final map = await _rpcObject(
+      sessionId == null
+          ? 'kc_rt_register_push_device'
+          : 'kc_rt_register_bound_push_device',
+      {
+        'p_user_id': userId,
+        'p_device_id': deviceId,
+        'p_fcm_token': fcmToken,
+        'p_platform': platform,
+        'p_session_id': ?sessionId,
+      },
+    );
     return PushDeviceRegistration.fromJson(map);
   }
 
@@ -33,12 +40,21 @@ class SupabaseNotificationStore implements NotificationStore {
     required String userId,
     required String deviceId,
     bool rotateTopics = true,
+    String? sessionId,
+    String? bindingId,
   }) async {
-    final map = await _rpcObject('kc_rt_revoke_push_device', {
-      'p_user_id': userId,
-      'p_device_id': deviceId,
-      'p_rotate_topics': rotateTopics,
-    });
+    final map = await _rpcObject(
+      sessionId == null
+          ? 'kc_rt_revoke_push_device'
+          : 'kc_rt_revoke_bound_push_device',
+      {
+        'p_user_id': userId,
+        'p_device_id': deviceId,
+        'p_rotate_topics': rotateTopics,
+        'p_session_id': ?sessionId,
+        'p_binding_id': ?(sessionId == null ? null : bindingId),
+      },
+    );
     return (map['revoked'] as bool?) ?? false;
   }
 
@@ -89,7 +105,7 @@ class SupabaseNotificationStore implements NotificationStore {
     int lockSeconds = 60,
     DateTime? now,
   }) async {
-    final map = await _rpcObject('kc_push_claim_pending_deliveries', {
+    final map = await _rpcObject('kc_push_claim_bound_deliveries', {
       'p_batch_size': batchSize,
       'p_max_attempts': maxAttempts,
       'p_lock_seconds': lockSeconds,
@@ -113,6 +129,7 @@ class SupabaseNotificationStore implements NotificationStore {
     int retryDelaySeconds = 30,
     bool deactivateDevice = false,
     DateTime? now,
+    PendingPushDelivery? claimedDelivery,
   }) async {
     final outcomeWire = switch (outcome) {
       FcmDeliveryOutcome.sent => 'sent',
@@ -120,7 +137,10 @@ class SupabaseNotificationStore implements NotificationStore {
       FcmDeliveryOutcome.failedPermanent => 'failed_permanent',
       FcmDeliveryOutcome.skipped => 'skipped',
     };
-    await _rpcObject('kc_push_complete_delivery', {
+    if (claimedDelivery == null) {
+      throw const NotificationFailure(NotificationFailureCode.invalidInput);
+    }
+    await _rpcObject('kc_push_complete_bound_delivery', {
       'p_delivery_id': deliveryId,
       'p_outcome': outcomeWire,
       'p_error_code': errorCode,
@@ -128,6 +148,9 @@ class SupabaseNotificationStore implements NotificationStore {
       'p_retry_delay_seconds': retryDelaySeconds,
       'p_deactivate_device': deactivateDevice,
       'p_now': (now ?? DateTime.now().toUtc()).toUtc().toIso8601String(),
+      'p_binding_id': claimedDelivery.bindingId,
+      'p_claimed_token': claimedDelivery.fcmToken,
+      'p_claimed_attempt': claimedDelivery.attemptCount,
     });
   }
 
@@ -155,6 +178,7 @@ NotificationFailure _mapPostgrestException(PostgrestException error) {
     'KC_PUSH_ROLE_NOT_ALLOWED': NotificationFailureCode.roleNotAllowed,
     'KC_RT_ACCOUNT_INACTIVE': NotificationFailureCode.accountInactive,
     'KC_RT_DELIVERY_NOT_FOUND': NotificationFailureCode.deliveryNotFound,
+    'KC_PUSH_SESSION_STALE': NotificationFailureCode.invalidInput,
   };
   final code = matchPostgrestErrorToken(error, mapping);
   return code == null

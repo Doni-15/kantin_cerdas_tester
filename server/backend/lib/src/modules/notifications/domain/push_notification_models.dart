@@ -48,6 +48,7 @@ class PushDeviceRegistration {
     required this.platform,
     required this.isActive,
     required this.updatedAt,
+    this.bindingId,
   });
 
   final String id;
@@ -56,6 +57,7 @@ class PushDeviceRegistration {
   final String platform;
   final bool isActive;
   final DateTime updatedAt;
+  final String? bindingId;
 
   factory PushDeviceRegistration.fromJson(Map<String, Object?> json) {
     return PushDeviceRegistration(
@@ -64,6 +66,7 @@ class PushDeviceRegistration {
       deviceId: (json['device_id'] as String?) ?? '',
       platform: (json['platform'] as String?) ?? 'android',
       isActive: (json['is_active'] as bool?) ?? false,
+      bindingId: json['binding_id'] as String?,
       updatedAt:
           DateTime.tryParse((json['updated_at'] as String?) ?? '') ??
           DateTime.now().toUtc(),
@@ -76,6 +79,7 @@ class PushDeviceRegistration {
     'platform': platform,
     'is_active': isActive,
     'updated_at': updatedAt.toUtc().toIso8601String(),
+    if (bindingId != null) 'binding_id': bindingId,
   };
 }
 
@@ -93,6 +97,7 @@ class PendingPushDelivery {
     required this.fcmToken,
     required this.attemptCount,
     required this.maxAttempts,
+    this.bindingId,
   });
 
   final String deliveryId;
@@ -107,6 +112,7 @@ class PendingPushDelivery {
   final String fcmToken;
   final int attemptCount;
   final int maxAttempts;
+  final String? bindingId;
 
   factory PendingPushDelivery.fromJson(Map<String, Object?> json) {
     return PendingPushDelivery(
@@ -122,6 +128,7 @@ class PendingPushDelivery {
       fcmToken: (json['fcm_token'] as String?) ?? '',
       attemptCount: (json['attempt_count'] as num?)?.toInt() ?? 1,
       maxAttempts: (json['max_attempts'] as num?)?.toInt() ?? 5,
+      bindingId: json['binding_id'] as String?,
     );
   }
 }

@@ -1,8 +1,8 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:kantin_cerdas_backend/src/app/middleware_pipeline.dart';
+import 'package:kantin_cerdas_backend/src/app/notification_wiring.dart';
 import 'package:kantin_cerdas_backend/src/app/router.dart';
 import 'package:kantin_cerdas_backend/src/core/config/app_config.dart';
 import 'package:kantin_cerdas_backend/src/core/config/env_config.dart';
@@ -32,11 +32,6 @@ import 'package:kantin_cerdas_backend/src/modules/customer/application/customer_
 import 'package:kantin_cerdas_backend/src/modules/customer/data/supabase_customer_store.dart';
 import 'package:kantin_cerdas_backend/src/modules/customer/domain/customer_store.dart';
 import 'package:kantin_cerdas_backend/src/modules/customer/presentation/customer_router.dart';
-import 'package:kantin_cerdas_backend/src/modules/notifications/application/notifications_service.dart';
-import 'package:kantin_cerdas_backend/src/modules/notifications/data/http_fcm_transport.dart';
-import 'package:kantin_cerdas_backend/src/modules/notifications/data/supabase_notification_store.dart';
-import 'package:kantin_cerdas_backend/src/modules/notifications/data/supabase_realtime_broadcaster.dart'
-    show SupabaseHttpRealtimeBroadcaster;
 import 'package:kantin_cerdas_backend/src/modules/notifications/domain/fcm_transport.dart';
 import 'package:kantin_cerdas_backend/src/modules/notifications/domain/notification_store.dart';
 import 'package:kantin_cerdas_backend/src/modules/notifications/domain/notifications_config.dart';
@@ -48,8 +43,6 @@ import 'package:kantin_cerdas_backend/src/modules/owner/data/supabase_owner_stor
 import 'package:kantin_cerdas_backend/src/modules/owner/domain/owner_store.dart';
 import 'package:kantin_cerdas_backend/src/modules/owner/presentation/owner_router.dart';
 import 'package:shelf/shelf.dart';
-
-part 'bootstrap_compat.dart';
 
 class AppRuntime {
   const AppRuntime({required this.handler, required this.dispose});
@@ -116,7 +109,7 @@ AppRuntime buildAppRuntime(
   final resolvedAiProvider =
       aiProvider ?? GeminiAiProvider(config: resolvedAiConfig);
 
-  final notificationsService = _buildNotificationsService(
+  final notificationsService = buildNotificationsService(
     config,
     factory: factory,
     env: env,
@@ -137,7 +130,7 @@ AppRuntime buildAppRuntime(
 
   final catalogHandler = buildCatalogHandler(auth, avatars, catalog);
 
-  final ownerHandler = _withBestEffortNotificationDispatch(
+  final ownerHandler = withBestEffortNotificationDispatch(
     buildOwnerHandler(
       auth,
       avatars: avatars,
@@ -150,7 +143,7 @@ AppRuntime buildAppRuntime(
     notificationsService,
   );
 
-  final customerHandler = _withBestEffortNotificationDispatch(
+  final customerHandler = withBestEffortNotificationDispatch(
     buildCustomerHandler(
       auth,
       avatars: avatars,
@@ -244,43 +237,6 @@ Handler buildAppHandler(
   realtimeBroadcaster: realtimeBroadcaster,
 ).handler;
 
-NotificationsService _buildNotificationsService(
-  AppConfig config, {
-  required SupabaseClientFactory factory,
-  EnvConfig? env,
-  NotificationsConfig? notificationsConfig,
-  NotificationStore? notificationStore,
-  FcmTransport? fcmTransport,
-  RealtimeBroadcaster? realtimeBroadcaster,
-}) {
-  final resolvedNotifConfig =
-      notificationsConfig ??
-      (env != null
-          ? NotificationsConfig.fromEnv(env)
-          : const NotificationsConfig.defaults());
-  final resolvedNotifStore =
-      notificationStore ?? SupabaseNotificationStore(factory);
-  final resolvedFcmTransport =
-      fcmTransport ??
-      (resolvedNotifConfig.isFcmActive
-          ? HttpFcmTransport(config: resolvedNotifConfig)
-          : const DisabledFcmTransport());
-  final resolvedBroadcaster =
-      realtimeBroadcaster ??
-      (resolvedNotifConfig.supabaseBroadcastEnabled
-          ? SupabaseHttpRealtimeBroadcaster(
-              supabaseConfig: config.supabase,
-              enabled: true,
-            )
-          : const NoopRealtimeBroadcaster());
-  return NotificationsService(
-    store: resolvedNotifStore,
-    fcmTransport: resolvedFcmTransport,
-    broadcaster: resolvedBroadcaster,
-    config: resolvedNotifConfig,
-  );
-}
-
 void _logSignupFailure(LoggingConfig logging, String code, int? status) {
   final timestamp = DateTime.now().toIso8601String();
   if (logging.isJsonFormat) {
@@ -299,28 +255,4 @@ void _logSignupFailure(LoggingConfig logging, String code, int? status) {
       'provider_code=$code provider_status=${status ?? '-'}',
     );
   }
-}
-
-Handler _withBestEffortNotificationDispatch(
-  Handler inner,
-  NotificationsService service,
-) {
-  return (Request request) async {
-    final response = await inner(request);
-    final isMutation =
-        request.method == 'POST' ||
-        request.method == 'PUT' ||
-        request.method == 'PATCH' ||
-        request.method == 'DELETE';
-    if (isMutation && response.statusCode >= 200 && response.statusCode < 300) {
-      final hasLiveTarget =
-          service.broker.subscriberCount > 0 ||
-          service.pushWorker.isEnabled ||
-          service.config.supabaseBroadcastEnabled;
-      if (hasLiveTarget) {
-        unawaited(service.dispatchPendingBestEffort());
-      }
-    }
-    return response;
-  };
 }

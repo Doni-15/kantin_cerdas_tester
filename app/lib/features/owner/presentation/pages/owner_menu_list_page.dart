@@ -21,7 +21,9 @@ class OwnerMenuListPage extends StatefulWidget {
     required this.onOpenAddMenu,
     required this.onOpenMenuDetail,
     required this.onToggleAvailability,
+    this.onRetry,
     this.onTabChanged,
+    this.menuPhotoFor,
     this.showStandaloneFab = true,
   });
 
@@ -30,8 +32,10 @@ class OwnerMenuListPage extends StatefulWidget {
   final VoidCallback onOpenAddMenu;
   final ValueChanged<OwnerMenuDto> onOpenMenuDetail;
   final void Function(String menuId, bool nextAvailable) onToggleAvailability;
+  final VoidCallback? onRetry;
   final ValueChanged<bool>? onTabChanged;
   final bool showStandaloneFab;
+  final Widget Function(OwnerMenuDto)? menuPhotoFor;
 
   @override
   State<OwnerMenuListPage> createState() => _OwnerMenuListPageState();
@@ -131,25 +135,65 @@ class _OwnerMenuListPageState extends State<OwnerMenuListPage>
               Tab(text: 'Arsip'),
             ],
           ),
+          if (widget.menusState.errorMessage != null &&
+              widget.menusState.errorMessage!.trim().isNotEmpty &&
+              (widget.menusState.activeMenus.isNotEmpty ||
+                  widget.menusState.archivedMenus.isNotEmpty))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                KcSpacing.pageHorizontal,
+                KcSpacing.xs,
+                KcSpacing.pageHorizontal,
+                0,
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(KcSpacing.sm),
+                decoration: BoxDecoration(
+                  color: colors.errorContainer,
+                  borderRadius: BorderRadius.circular(KcRadius.control),
+                ),
+                child: Text(
+                  widget.menusState.errorMessage!.trim(),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.onErrorContainer,
+                  ),
+                ),
+              ),
+            ),
           Expanded(
             child:
                 widget.menusState.isLoading &&
                     widget.menusState.activeMenus.isEmpty &&
                     widget.menusState.archivedMenus.isEmpty
                 ? const KcLoadingState(message: 'Memuat menu...')
+                : widget.menusState.errorMessage != null &&
+                      widget.menusState.errorMessage!.trim().isNotEmpty &&
+                      widget.menusState.activeMenus.isEmpty &&
+                      widget.menusState.archivedMenus.isEmpty
+                ? KcEmptyState(
+                    icon: Icons.cloud_off_outlined,
+                    title: 'Gagal memuat menu',
+                    description: widget.menusState.errorMessage!.trim(),
+                    actionLabel: widget.onRetry != null ? 'Coba Lagi' : null,
+                    onAction: widget.onRetry,
+                  )
                 : TabBarView(
                     controller: _tabController,
                     children: [
                       _MenuListSection(
                         items: active,
                         isArchiveTab: false,
+                        isMutating: widget.menusState.isMutating,
                         onOpenMenu: widget.onOpenMenuDetail,
+                        menuPhotoFor: widget.menuPhotoFor,
                         onToggleAvailability: widget.onToggleAvailability,
                       ),
                       _MenuListSection(
                         items: archived,
                         isArchiveTab: true,
+                        isMutating: widget.menusState.isMutating,
                         onOpenMenu: widget.onOpenMenuDetail,
+                        menuPhotoFor: widget.menuPhotoFor,
                         onToggleAvailability: widget.onToggleAvailability,
                       ),
                     ],
@@ -185,14 +229,19 @@ class _MenuListSection extends StatelessWidget {
   const _MenuListSection({
     required this.items,
     required this.isArchiveTab,
+    required this.isMutating,
     required this.onOpenMenu,
     required this.onToggleAvailability,
+    required this.menuPhotoFor,
   });
 
   final List<OwnerMenuDto> items;
   final bool isArchiveTab;
+  final bool isMutating;
   final ValueChanged<OwnerMenuDto> onOpenMenu;
   final void Function(String menuId, bool nextAvailable) onToggleAvailability;
+
+  final Widget Function(OwnerMenuDto)? menuPhotoFor;
 
   @override
   Widget build(BuildContext context) {
@@ -228,6 +277,15 @@ class _MenuListSection extends StatelessWidget {
               for (var i = 0; i < items.length; i++) ...[
                 if (i > 0) const Divider(),
                 ListTile(
+                  leading: menuPhotoFor == null
+                      ? null
+                      : ClipRRect(
+                          borderRadius: BorderRadius.circular(KcRadius.control),
+                          child: SizedBox.square(
+                            dimension: 44,
+                            child: menuPhotoFor!(items[i]),
+                          ),
+                        ),
                   title: Text(items[i].name),
                   subtitle: Text(
                     '${items[i].categoryName} · ${KcFormatters.idr(items[i].price)}',
@@ -250,8 +308,10 @@ class _MenuListSection extends StatelessWidget {
                             ),
                             Switch(
                               value: items[i].isAvailable,
-                              onChanged: (next) =>
-                                  onToggleAvailability(items[i].id, next),
+                              onChanged: isMutating
+                                  ? null
+                                  : (next) =>
+                                        onToggleAvailability(items[i].id, next),
                             ),
                           ],
                         ),

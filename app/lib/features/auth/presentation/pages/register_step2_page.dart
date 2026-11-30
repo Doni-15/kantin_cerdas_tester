@@ -42,6 +42,7 @@ class RegisterStep2Page extends StatefulWidget {
 class _RegisterStep2PageState extends State<RegisterStep2Page> {
   bool _photoLoadFailed = false;
   String? _localPhotoError;
+  bool _isConfirmingReplace = false;
 
   bool get _isBusy => widget.isLoading || widget.isPickingPhoto;
 
@@ -57,31 +58,37 @@ class _RegisterStep2PageState extends State<RegisterStep2Page> {
   }
 
   Future<void> _handlePickPhoto() async {
-    if (_isBusy) return;
+    if (_isBusy || _isConfirmingReplace) return;
 
     if (_hasValidPhoto && widget.isGooglePhoto) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) {
-          return AlertDialog(
-            title: const Text('Ganti foto profil dari Google?'),
-            content: const Text(
-              'Foto profil dari Google akan diganti dengan foto baru yang kamu pilih.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: const Text('Batal'),
+      _isConfirmingReplace = true;
+      bool? confirmed;
+      try {
+        confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) {
+            return AlertDialog(
+              title: const Text('Ganti foto profil dari Google?'),
+              content: const Text(
+                'Foto profil dari Google akan diganti dengan foto baru yang kamu pilih.',
               ),
-              FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: const Text('Ganti Foto'),
-              ),
-            ],
-          );
-        },
-      );
-      if (confirmed != true || !mounted) {
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: const Text('Batal'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: const Text('Ganti Foto'),
+                ),
+              ],
+            );
+          },
+        );
+      } finally {
+        _isConfirmingReplace = false;
+      }
+      if (confirmed != true || !mounted || _isBusy) {
         return;
       }
     }

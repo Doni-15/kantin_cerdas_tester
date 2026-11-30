@@ -76,6 +76,7 @@ class PushDeviceRegistrationDto {
     required this.platform,
     required this.isActive,
     required this.updatedAt,
+    this.bindingId,
   });
 
   factory PushDeviceRegistrationDto.fromJson(Map<String, Object?> json) {
@@ -85,6 +86,7 @@ class PushDeviceRegistrationDto {
       platform: _optStr(json, 'platform') ?? 'android',
       isActive: json['is_active'] == true,
       updatedAt: _optDate(json, 'updated_at') ?? _epochUtc,
+      bindingId: _optStr(json, 'binding_id'),
     );
   }
 
@@ -93,6 +95,7 @@ class PushDeviceRegistrationDto {
   final String platform;
   final bool isActive;
   final DateTime updatedAt;
+  final String? bindingId;
 }
 
 /// Respons pencabutan perangkat dari `DELETE /v1/notifications/devices/<deviceId>`.
@@ -294,6 +297,8 @@ class IncomingPushMessage {
     this.orderNumber = '',
     this.title = '',
     this.body = '',
+    this.bindingId,
+    this.expiresAt,
   });
 
   factory IncomingPushMessage.fromDataMap(
@@ -311,6 +316,8 @@ class IncomingPushMessage {
       title: title.trim(),
       body: body.trim(),
       origin: origin,
+      bindingId: _optStr(data, 'binding_id'),
+      expiresAt: _optDate(data, 'expires_at'),
     );
   }
 
@@ -322,6 +329,18 @@ class IncomingPushMessage {
   final String title;
   final String body;
   final PushMessageOrigin origin;
+  final String? bindingId;
+  final DateTime? expiresAt;
+
+  IncomingPushMessage asTap() => IncomingPushMessage(
+    eventId: eventId,
+    eventTypeRaw: eventTypeRaw,
+    orderId: orderId,
+    recipientRoleRaw: recipientRoleRaw,
+    origin: PushMessageOrigin.backgroundTap,
+    bindingId: bindingId,
+    expiresAt: expiresAt,
+  );
 }
 
 final DateTime _epochUtc = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);

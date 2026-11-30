@@ -1,20 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'package:kantin_cerdas/shared/utils/kc_status_tone.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// Tone semantik untuk [KcStatusText] yang dipetakan ke `KcStatusColors`
-/// dan `ColorScheme` aktif.
-enum KcStatusTone {
-  neutral,
-  waiting,
-  processing,
-  ready,
-  completed,
-  success,
-  warning,
-  info,
-  error,
-}
+export 'package:kantin_cerdas/shared/utils/kc_status_tone.dart';
 
 /// Penampil status bisnis resmi. Warna bukan satu-satunya pembeda:
 /// teks status eksplisit selalu ditampilkan.

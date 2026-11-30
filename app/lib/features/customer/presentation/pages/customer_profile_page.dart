@@ -52,7 +52,7 @@ class CustomerProfilePage extends StatelessWidget {
       cancelLabel: 'Batal',
       isDestructive: true,
     );
-    if (confirmed == true) {
+    if (confirmed == true && context.mounted && !isLoggingOut) {
       onLogout();
     }
   }

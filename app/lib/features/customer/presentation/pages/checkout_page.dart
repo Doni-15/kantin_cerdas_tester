@@ -19,6 +19,7 @@ class CheckoutPage extends StatelessWidget {
     required this.onSubmitOrder,
     required this.onCheckUncertainAttempt,
     this.onBackToCartForReview,
+    this.cartReviewMessage,
   });
 
   final CustomerCartDto cart;
@@ -26,6 +27,7 @@ class CheckoutPage extends StatelessWidget {
   final VoidCallback onSubmitOrder;
   final VoidCallback onCheckUncertainAttempt;
   final VoidCallback? onBackToCartForReview;
+  final String? cartReviewMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -39,26 +41,29 @@ class CheckoutPage extends StatelessWidget {
         ? 'Kamu sedang offline. Hubungkan internet untuk mengirim pesanan.'
         : checkoutState.requiresPriceConfirmation
         ? 'Harga atau isi keranjang berubah. Tinjau ulang di Keranjang terlebih dahulu.'
-        : cart.primaryBlockerMessage;
+        : cartReviewMessage ?? cart.primaryBlockerMessage;
 
     return Scaffold(
       backgroundColor: colors.surface,
       appBar: AppBar(title: const Text('Checkout')),
-      bottomNavigationBar: KcCheckoutActionBar(
-        totalLabel: 'Total Bayar Tunai',
-        totalAmount: cart.subtotal,
-        actionLabel: 'Kirim Pesanan',
-        loadingLabel: 'Mengirim pesanan...',
-        blockerMessage: blocker,
-        isLoading: checkoutState.isSubmitting,
-        isDisabled:
-            checkoutState.isOffline ||
-            checkoutState.isRecovering ||
-            checkoutState.isUncertain ||
-            checkoutState.requiresPriceConfirmation ||
-            !cart.canCheckout,
-        onAction: onSubmitOrder,
-      ),
+      bottomNavigationBar: cart.isEmpty && checkoutState.isUncertain
+          ? null
+          : KcCheckoutActionBar(
+              totalLabel: 'Total Bayar Tunai',
+              totalAmount: cart.subtotal,
+              actionLabel: 'Kirim Pesanan',
+              loadingLabel: 'Mengirim pesanan...',
+              blockerMessage: blocker,
+              isLoading: checkoutState.isSubmitting,
+              isDisabled:
+                  checkoutState.isOffline ||
+                  checkoutState.isRecovering ||
+                  checkoutState.isUncertain ||
+                  checkoutState.requiresPriceConfirmation ||
+                  cartReviewMessage != null ||
+                  !cart.canCheckout,
+              onAction: onSubmitOrder,
+            ),
       body: SafeArea(
         top: false,
         child: SingleChildScrollView(

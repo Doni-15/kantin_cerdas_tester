@@ -17,7 +17,7 @@ import 'package:kantin_cerdas_backend/src/modules/catalog/data/supabase_catalog_
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
-import 'config_test.dart' show validEnvironment;
+import 'support/valid_environment.dart' show validEnvironment;
 
 const _email = 'pelanggan@example.test';
 const _password = ' frasa sandi contoh ';
@@ -36,6 +36,9 @@ void main() {
     bool hasPhoto = true,
     String sessionStatus = 'active',
     bool canRecover = true,
+    String? deactivationReason,
+    bool failDeactivationReasonRpc = false,
+    void Function(Map<String, Object?> params)? onDeactivationReasonLookup,
   }) {
     final config = AppConfig.fromEnv(
       EnvConfig.fromMap(
@@ -69,6 +72,21 @@ void main() {
           expect(jsonDecode(request.body), {'p_email': _email});
           return http.Response(
             jsonEncode(canRecover),
+            200,
+            headers: _headers,
+            request: request,
+          );
+        case '/rest/v1/rpc/kc_auth_deactivation_reason':
+          expect(request.headers['apikey'], 'sb_secret_test');
+          final params = Map<String, Object?>.from(
+            jsonDecode(request.body) as Map,
+          );
+          onDeactivationReasonLookup?.call(params);
+          if (failDeactivationReasonRpc) {
+            return _json(503, {'message': 'provider-internal-detail'});
+          }
+          return http.Response(
+            jsonEncode(deactivationReason),
             200,
             headers: _headers,
             request: request,
@@ -273,6 +291,100 @@ void main() {
       expect(body['expires_at'], '2033-05-18T03:33:20.000Z');
       expect(body['account'], containsPair('role', 'customer'));
       expect(body['account'], containsPair('profile_complete', false));
+    },
+  );
+
+  test(
+    'login returns ACCOUNT_INACTIVE with safe reason when user is banned',
+    () async {
+      final lookups = <Map<String, Object?>>[];
+      final app = appWith(
+        (request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/auth/v1/token');
+          expect(request.url.queryParameters, {'grant_type': 'password'});
+          return _providerError(400, 'user_banned');
+        },
+        deactivationReason: '  Pelanggaran\taturan\nkantin kampus.  ',
+        onDeactivationReasonLookup: lookups.add,
+      );
+      final response = await _send(
+        app,
+        'POST',
+        '/login',
+        body: {'email': ' Pelanggan@Example.Test ', 'password': _password},
+      );
+      final body = await response.readAsString();
+      expect(response.statusCode, 403, reason: body);
+      expect(response.headers['cache-control'], 'no-store');
+      final json = jsonDecode(body) as Map<String, Object?>;
+      expect(json['success'], false);
+      expect(json['error'], {
+        'code': 'ACCOUNT_INACTIVE',
+        'message':
+            'Akun ini sedang dinonaktifkan dan tidak dapat digunakan untuk masuk.',
+        'reason': 'Pelanggaran aturan kantin kampus.',
+      });
+      expect(body, isNot(contains('provider-internal-detail')));
+      expect(body, isNot(contains('admin_id')));
+      expect(lookups, [
+        {'p_email': _email},
+      ]);
+    },
+  );
+
+  test(
+    'login returns ACCOUNT_INACTIVE without reason when reason is absent or lookup fails',
+    () async {
+      for (final failRpc in [false, true]) {
+        final app = appWith(
+          (_) async => _providerError(400, 'user_banned'),
+          deactivationReason: null,
+          failDeactivationReasonRpc: failRpc,
+        );
+        final response = await _send(
+          app,
+          'POST',
+          '/login',
+          body: {'email': _email, 'password': _password},
+        );
+        final body = await response.readAsString();
+        expect(response.statusCode, 403, reason: body);
+        expect(response.headers['cache-control'], 'no-store');
+        final json = jsonDecode(body) as Map<String, Object?>;
+        expect(json['success'], false);
+        final error = json['error'] as Map<String, Object?>;
+        expect(error['code'], 'ACCOUNT_INACTIVE');
+        expect(
+          error['message'],
+          'Akun ini sedang dinonaktifkan dan tidak dapat digunakan untuk masuk.',
+        );
+        expect(error.containsKey('reason'), isFalse);
+        expect(body, isNot(contains('provider-internal-detail')));
+      }
+    },
+  );
+
+  test(
+    'login keeps INVALID_CREDENTIALS for wrong password and does not query deactivation reason',
+    () async {
+      final lookups = <Map<String, Object?>>[];
+      final app = appWith(
+        (_) async => _providerError(400, 'invalid_credentials'),
+        deactivationReason: 'Seharusnya tidak pernah dipanggil',
+        onDeactivationReasonLookup: lookups.add,
+      );
+      await _expectError(
+        await _send(
+          app,
+          'POST',
+          '/login',
+          body: {'email': _email, 'password': _password},
+        ),
+        401,
+        'INVALID_CREDENTIALS',
+      );
+      expect(lookups, isEmpty);
     },
   );
 

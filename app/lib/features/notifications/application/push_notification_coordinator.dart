@@ -1,5 +1,3 @@
-import 'dart:collection';
-
 import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
 import 'package:kantin_cerdas/features/notifications/data/models/notification_models.dart';
 
@@ -14,6 +12,8 @@ enum PushRejectionReason {
   roleMismatch,
   roleEscalationDenied,
   duplicateEvent,
+  resourceAccessDenied,
+  staleRegistration,
 }
 
 class AuthorizedPushDestination {
@@ -126,6 +126,9 @@ class PushNotificationCoordinator {
     required this.onAuthoritativeRefresh,
     required this.onNavigateToDestination,
     this.onForegroundBanner,
+    this.canAccessDestination,
+    this.isCurrentMessage,
+    this.claimForeground,
     this.maxTrackedEvents = 200,
   });
 
@@ -138,14 +141,17 @@ class PushNotificationCoordinator {
   )?
   onForegroundBanner;
   final int maxTrackedEvents;
+  final Future<bool> Function(AuthorizedPushDestination)? canAccessDestination;
+  final bool Function(IncomingPushMessage)? isCurrentMessage;
+  final Future<bool> Function(IncomingPushMessage)? claimForeground;
 
-  final LinkedHashSet<String> _handledEventIds = LinkedHashSet<String>();
+  final _handledEvents = <(String, bool)>{};
 
   int _generation = 0;
 
   void clearDeduplicationCache() {
     _generation++;
-    _handledEventIds.clear();
+    _handledEvents.clear();
   }
 
   Future<PushAuthorizationDecision> handleIncoming({
@@ -161,22 +167,56 @@ class PushNotificationCoordinator {
     }
 
     final dest = decision.destination!;
-    if (_handledEventIds.contains(dest.eventId)) {
+    final generation = _generation;
+    bool current() =>
+        generation == _generation && (isCurrentMessage?.call(message) ?? true);
+    if (!current()) {
+      return const PushAuthorizationDecision.rejected(
+        PushRejectionReason.staleRegistration,
+      );
+    }
+    final key = (dest.eventId, message.origin != PushMessageOrigin.foreground);
+    if (!_handledEvents.add(key)) {
       return const PushAuthorizationDecision.rejected(
         PushRejectionReason.duplicateEvent,
       );
     }
-
-    _recordEventId(dest.eventId);
+    while (_handledEvents.length > maxTrackedEvents) {
+      _handledEvents.remove(_handledEvents.first);
+    }
 
     // Jangan pernah percaya payload push sebagai sumber kebenaran status:
     // selalu picu refresh REST otoritatif dari server.
-    final generation = _generation;
-    await onAuthoritativeRefresh('push:${dest.eventType.wireValue}');
-
-    if (generation != _generation) {
+    try {
+      final canAccess = canAccessDestination;
+      if (canAccess != null && !await canAccess(dest)) {
+        if (generation == _generation) _handledEvents.remove(key);
+        return const PushAuthorizationDecision.rejected(
+          PushRejectionReason.resourceAccessDenied,
+        );
+      }
+      final claim = claimForeground;
+      if (current() &&
+          message.origin == PushMessageOrigin.foreground &&
+          claim != null &&
+          !await claim(message)) {
+        return const PushAuthorizationDecision.rejected(
+          PushRejectionReason.duplicateEvent,
+        );
+      }
+      if (current()) {
+        await onAuthoritativeRefresh('push:${dest.eventType.wireValue}');
+      }
+    } catch (_) {
+      if (generation == _generation) _handledEvents.remove(key);
       return const PushAuthorizationDecision.rejected(
-        PushRejectionReason.unauthenticated,
+        PushRejectionReason.resourceAccessDenied,
+      );
+    }
+
+    if (!current()) {
+      return const PushAuthorizationDecision.rejected(
+        PushRejectionReason.staleRegistration,
       );
     }
 
@@ -188,12 +228,5 @@ class PushNotificationCoordinator {
     }
 
     return decision;
-  }
-
-  void _recordEventId(String eventId) {
-    _handledEventIds.add(eventId);
-    while (_handledEventIds.length > maxTrackedEvents) {
-      _handledEventIds.remove(_handledEventIds.first);
-    }
   }
 }

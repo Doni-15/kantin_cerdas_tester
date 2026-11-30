@@ -69,30 +69,54 @@ class CustomerCartState {
     this.isLoading = false,
     this.hasLoaded = false,
     this.isMutating = false,
+    this.hasPendingSync = false,
+    this.mutatingMenuIds = const <String>{},
     this.errorMessage,
+    this.syncErrorId = 0,
+    this.syncErrorMessage,
+    this.syncReviewMessage,
   });
 
   final CustomerCartDto cart;
   final bool isLoading;
   final bool hasLoaded;
   final bool isMutating;
+  final bool hasPendingSync;
+  final Set<String> mutatingMenuIds;
   final String? errorMessage;
+  final int syncErrorId;
+  final String? syncErrorMessage;
+  final String? syncReviewMessage;
 
   CustomerCartState copyWith({
     CustomerCartDto? cart,
     bool? isLoading,
     bool? hasLoaded,
     bool? isMutating,
+    bool? hasPendingSync,
+    Set<String>? mutatingMenuIds,
     Object? errorMessage = _sentinel,
+    int? syncErrorId,
+    Object? syncErrorMessage = _sentinel,
+    Object? syncReviewMessage = _sentinel,
   }) {
     return CustomerCartState(
       cart: cart ?? this.cart,
       isLoading: isLoading ?? this.isLoading,
       hasLoaded: hasLoaded ?? this.hasLoaded,
       isMutating: isMutating ?? this.isMutating,
+      hasPendingSync: hasPendingSync ?? this.hasPendingSync,
+      mutatingMenuIds: mutatingMenuIds ?? this.mutatingMenuIds,
       errorMessage: identical(errorMessage, _sentinel)
           ? this.errorMessage
           : errorMessage as String?,
+      syncErrorId: syncErrorId ?? this.syncErrorId,
+      syncErrorMessage: identical(syncErrorMessage, _sentinel)
+          ? this.syncErrorMessage
+          : syncErrorMessage as String?,
+      syncReviewMessage: identical(syncReviewMessage, _sentinel)
+          ? this.syncReviewMessage
+          : syncReviewMessage as String?,
     );
   }
 }
@@ -197,6 +221,7 @@ class CustomerOrdersState {
     this.isLoadingHistory = false,
     this.hasLoadedActive = false,
     this.hasLoadedHistory = false,
+    this.cancellingOrderIds = const <String>{},
     this.errorMessage,
   });
 
@@ -206,6 +231,7 @@ class CustomerOrdersState {
   final bool isLoadingHistory;
   final bool hasLoadedActive;
   final bool hasLoadedHistory;
+  final Set<String> cancellingOrderIds;
   final String? errorMessage;
 
   CustomerOrdersState copyWith({
@@ -215,6 +241,7 @@ class CustomerOrdersState {
     bool? isLoadingHistory,
     bool? hasLoadedActive,
     bool? hasLoadedHistory,
+    Set<String>? cancellingOrderIds,
     Object? errorMessage = _sentinel,
   }) {
     return CustomerOrdersState(
@@ -224,6 +251,7 @@ class CustomerOrdersState {
       isLoadingHistory: isLoadingHistory ?? this.isLoadingHistory,
       hasLoadedActive: hasLoadedActive ?? this.hasLoadedActive,
       hasLoadedHistory: hasLoadedHistory ?? this.hasLoadedHistory,
+      cancellingOrderIds: cancellingOrderIds ?? this.cancellingOrderIds,
       errorMessage: identical(errorMessage, _sentinel)
           ? this.errorMessage
           : errorMessage as String?,

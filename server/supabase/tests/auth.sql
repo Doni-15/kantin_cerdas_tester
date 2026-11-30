@@ -47,7 +47,8 @@ begin
     if has_function_privilege(client_role, 'public.kc_auth_session_status(uuid,uuid)', 'execute')
       or has_function_privilege(client_role, 'public.kc_auth_can_recover_password(text)', 'execute')
       or has_function_privilege(client_role, 'public.kc_auth_recovery_link_pending(text,integer)', 'execute')
-      or has_function_privilege(client_role, 'public.kc_auth_registration_exists(text)', 'execute') then
+      or has_function_privilege(client_role, 'public.kc_auth_registration_exists(text)', 'execute')
+      or has_function_privilege(client_role, 'public.kc_auth_deactivation_reason(text,uuid)', 'execute') then
       raise exception 'Client role % can call a private auth RPC', client_role;
     end if;
   end loop;

@@ -54,12 +54,14 @@ class NotificationsService {
     required String deviceId,
     required String fcmToken,
     String platform = 'android',
+    String? sessionId,
   }) {
     return _store.registerPushDevice(
       userId: userId,
       deviceId: deviceId,
       fcmToken: fcmToken,
       platform: platform,
+      sessionId: sessionId,
     );
   }
 
@@ -67,11 +69,15 @@ class NotificationsService {
     required String userId,
     required String deviceId,
     bool rotateTopics = true,
+    String? sessionId,
+    String? bindingId,
   }) {
     return _store.revokePushDevice(
       userId: userId,
       deviceId: deviceId,
       rotateTopics: rotateTopics,
+      sessionId: sessionId,
+      bindingId: bindingId,
     );
   }
 

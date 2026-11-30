@@ -1,0 +1,393 @@
+name: Kantin Cerdas CI
+
+on:
+  push:
+    branches: [main, rebuild/clean-start]
+  pull_request:
+    branches: [main, rebuild/clean-start]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DART_VERSION: '3.12.2'
+  FLUTTER_VERSION: '3.44.9'
+
+jobs:
+  hygiene:
+    name: Hygiene, Secret & Migration Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check tracked sensitive paths, leaked secrets, and legacy workflows
+        run: |
+          set -euo pipefail
+
+          protected_paths=$(git ls-files -- \
+            ':glob:**/.env' \
+            ':glob:**/.env.*' \
+            ':glob:**/key.properties' \
+            ':glob:**/google-services.json' \
+            ':glob:**/dart_defines.json' \
+            ':glob:**/*firebase-adminsdk*.json' \
+            ':glob:**/*service-account*.json' \
+            ':glob:**/*.jks' \
+            ':glob:**/*.keystore' \
+            ':glob:**/*.pem' \
+            ':glob:**/*.p12' \
+            ':glob:**/*.p8' \
+            ':exclude,glob:**/.env.example')
+          if [[ -n "$protected_paths" ]]; then
+            echo 'ERROR: Secret, keystore, or Firebase config files must never be tracked in Git:' >&2
+            echo "$protected_paths" >&2
+            exit 1
+          fi
+
+          scan_tracked_pattern() {
+            local description="$1" pattern="$2" matches status=0
+            matches=$(git grep -lI -E -e "$pattern" -- .) || status=$?
+            if [[ "$status" -gt 1 ]]; then
+              echo "ERROR: Secret scan failed while checking $description (exit $status)." >&2
+              exit "$status"
+            fi
+            if [[ "$status" -eq 0 ]]; then
+              echo "ERROR: Potential $description found in tracked files:" >&2
+              echo "$matches" >&2
+              exit 1
+            fi
+          }
+
+          scan_tracked_pattern 'Supabase secret key' 'sb_secret_[A-Za-z0-9_-]{24,}'
+          scan_tracked_pattern 'Google/Firebase/Gemini API key' '(AIza[0-9A-Za-z_-]{30,}|AQ\.[0-9A-Za-z_-]{30,})'
+          scan_tracked_pattern 'private key PEM block' '-----BEGIN (RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----'
+
+          if [[ -e '.github/workflows/cd-release.yml' ]]; then
+            echo 'ERROR: Legacy .github/workflows/cd-release.yml must not exist.' >&2
+            exit 1
+          fi
+
+      - name: Verify SQL migrations are wrapped in transactions
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          migrations=(server/supabase/migrations/*.sql)
+          if [[ "${#migrations[@]}" -eq 0 ]]; then
+            echo 'ERROR: No SQL migration files found.' >&2
+            exit 1
+          fi
+          for migration in "${migrations[@]}"; do
+            if ! grep -qiE '^[[:space:]]*begin[[:space:]]*;' "$migration" \
+              || ! grep -qiE '^[[:space:]]*commit[[:space:]]*;' "$migration"; then
+              echo "ERROR: Migration $migration must be wrapped in BEGIN; ... COMMIT;" >&2
+              exit 1
+            fi
+          done
+
+      - name: Check whitespace on changed commits
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            git diff --check "$BASE_SHA" HEAD
+          else
+            git show --check --format= HEAD
+          fi
+
+  backend:
+    name: Dart Backend Analyze & Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server/backend
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1.8.1
+        with:
+          sdk: ${{ env.DART_VERSION }}
+
+      - name: Install backend dependencies
+        run: dart pub get --enforce-lockfile
+
+      - name: Check backend formatting
+        run: dart format --output=none --set-exit-if-changed bin lib test
+
+      - name: Analyze backend
+        run: dart analyze --fatal-infos --fatal-warnings
+
+      - name: Run backend tests
+        run: dart test --reporter expanded
+
+  sql-migrations:
+    name: PostgreSQL 16 Migrations & SQL Suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: kantin_ci
+          POSTGRES_PASSWORD: disposable-ci-database
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kantin_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    defaults:
+      run:
+        working-directory: server/supabase
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGDATABASE: kantin_ci
+      PGUSER: postgres
+      PGPASSWORD: disposable-ci-database
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Ensure psql client is installed
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client
+          fi
+
+      - name: Apply migrations and run isolated database suites
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          shopt -s nullglob
+
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/provider_schema.sql
+
+          migrations=(migrations/*.sql)
+          if [[ "${#migrations[@]}" -eq 0 ]]; then
+            echo 'ERROR: No migration files found.' >&2
+            exit 1
+          fi
+          for migration in "${migrations[@]}"; do
+            echo "Applying migration: $migration"
+            psql -X -v ON_ERROR_STOP=1 -f "$migration"
+            if [[ "$migration" == migrations/20261118000002_catalog.sql ]]; then
+              psql -X -v ON_ERROR_STOP=1 -f tests/catalog.sql
+            fi
+          done
+
+          initial_schema=$(psql -X -v ON_ERROR_STOP=1 -At -F '|' -f verify_initial_schema.sql)
+          printf '%s\n' "$initial_schema" | awk -F '|' '$3 != "t" { bad=1 } END { exit (NR != 2 || bad) }'
+
+          suites=(tests/*.sql)
+          ran_suites=0
+          for suite in "${suites[@]}"; do
+            if [[ "$suite" != tests/catalog.sql ]]; then
+              echo "Running SQL suite: $suite"
+              psql -X -v ON_ERROR_STOP=1 -f "$suite"
+              ran_suites=$((ran_suites + 1))
+            fi
+          done
+          if [[ "$ran_suites" -eq 0 ]]; then
+            echo 'ERROR: No SQL test suites were executed.' >&2
+            exit 1
+          fi
+
+  flutter:
+    name: Flutter Tests, Release Guards & Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Check Flutter formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Analyze Flutter app & tests
+        run: flutter analyze --no-pub --fatal-infos --fatal-warnings lib test
+
+      - name: Run Flutter tests
+        run: flutter test --no-pub --reporter expanded
+
+      - name: Prepare Android tools
+        run: |
+          set -euo pipefail
+          flutter config --jdk-dir="$JAVA_HOME_17_X64"
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+
+      - name: Build debug APK and verify release guards
+        run: |
+          set -euo pipefail
+          flutter build apk --debug --no-pub --target-platform android-arm64
+          cd android
+          encode() { printf '%s' "$1" | base64 -w0; }
+          reject() {
+            if ./gradlew --console=plain :app:preReleaseBuild "-Pdart-defines=$1" > "$RUNNER_TEMP/release-guard.log" 2>&1; then
+              echo "ERROR: Release unexpectedly passed the guard for: $2" >&2
+              exit 1
+            fi
+            grep -F "$2" "$RUNNER_TEMP/release-guard.log"
+          }
+          hosted=$(encode 'API_BASE_URL=https://api.kantin-cerdas-ci.github.io')
+          link_host=$(encode 'AUTH_EMAIL_LINK_HOST=links.kantin-cerdas-ci.github.io')
+          loopback=$(encode 'API_BASE_URL=http://10.0.2.2:18859')
+          reject "$loopback,$link_host" 'Android distribution requires API_BASE_URL'
+          reject "$hosted" 'Android distribution requires AUTH_EMAIL_LINK_HOST'
+          reject "$hosted,$link_host" 'Set KC_RELEASE_STORE_FILE, KC_RELEASE_STORE_PASSWORD, KC_RELEASE_KEY_ALIAS, and KC_RELEASE_KEY_PASSWORD.'
+
+      - name: Build release APK with ephemeral CI key and verify manifest/signature
+        run: |
+          set -euo pipefail
+          signing_dir=$(mktemp -d)
+          trap 'rm -rf "$signing_dir"' EXIT
+          export KC_RELEASE_STORE_FILE="$signing_dir/ci.p12"
+          KC_RELEASE_STORE_PASSWORD=$(openssl rand -hex 20)
+          export KC_RELEASE_STORE_PASSWORD
+          export KC_RELEASE_KEY_PASSWORD="$KC_RELEASE_STORE_PASSWORD"
+          export KC_RELEASE_KEY_ALIAS=ci-smoke
+
+          keytool -genkeypair -keyalg RSA -keysize 2048 -validity 1 -storetype PKCS12 \
+            -keystore "$KC_RELEASE_STORE_FILE" -storepass:env KC_RELEASE_STORE_PASSWORD \
+            -alias "$KC_RELEASE_KEY_ALIAS" -dname 'CN=Kantin CI Smoke'
+          expected_digest=$(keytool -exportcert -keystore "$KC_RELEASE_STORE_FILE" \
+            -storepass:env KC_RELEASE_STORE_PASSWORD -alias "$KC_RELEASE_KEY_ALIAS" | sha256sum | cut -d ' ' -f1)
+
+          flutter build apk --release --no-pub --target-platform android-arm64 \
+            --dart-define=API_BASE_URL=https://api.kantin-cerdas-ci.github.io \
+            --dart-define=AUTH_EMAIL_LINK_HOST=links.kantin-cerdas-ci.github.io
+
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          signature=$(apksigner verify --print-certs "$apk")
+          grep -Fx "Signer #1 certificate SHA-256 digest: $expected_digest" <<< "$signature"
+
+          package=$(apkanalyzer manifest application-id "$apk")
+          test "$package" = 'id.kantincerdas.app'
+
+          apkanalyzer manifest print "$apk" > "$RUNNER_TEMP/distribution-manifest.xml"
+          grep -F 'android:host="links.kantin-cerdas-ci.github.io"' "$RUNNER_TEMP/distribution-manifest.xml"
+          grep -F 'android:scheme="id.kantincerdas.oauth"' "$RUNNER_TEMP/distribution-manifest.xml"
+          for path in /auth/verify-email /auth/reset-password /auth/change-email; do
+            grep -F "android:path=\"$path\"" "$RUNNER_TEMP/distribution-manifest.xml"
+          done
+
+  docker-backend:
+    name: Backend Docker Build & Staging Smoke Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Build and smoke test backend image
+        run: |
+          set -euo pipefail
+          docker build -f server/backend/Dockerfile -t kantin-cerdas-ci server/backend
+
+          uid=$(docker run --rm --entrypoint id kantin-cerdas-ci -u)
+          test "$uid" != "0"
+          docker run --rm --entrypoint sh kantin-cerdas-ci -ec 'test ! -e /app/.env'
+
+          docker run --detach --rm --name kantin-cerdas-ci \
+            -p 127.0.0.1:18080:18080 \
+            -e PORT=18080 \
+            -e APP_ENV=staging \
+            -e APP_DEBUG=false \
+            -e SUPABASE_URL=https://aaaaaaaaaaaaaaaaaaaa.supabase.co \
+            -e SUPABASE_PROJECT_REF=aaaaaaaaaaaaaaaaaaaa \
+            -e SUPABASE_PUBLISHABLE_KEY=e30.e30.e30 \
+            -e SUPABASE_SECRET_KEY=e30.e30.e30 \
+            -e AUTH_JWT_AUDIENCE=authenticated \
+            -e AUTH_JWT_ALLOWED_ALGORITHMS=ES256 \
+            -e SECURITY_ALLOWED_HOSTS=kantin-ci.up.railway.app,healthcheck.railway.app \
+            -e CORS_ENABLED=false \
+            -e RATE_LIMIT_ENABLED=false \
+            -e AI_PROVIDER_ENABLED=false \
+            -e FCM_ENABLED=false \
+            -e FCM_WORKER_ENABLED=false \
+            kantin-cerdas-ci
+          trap 'docker stop kantin-cerdas-ci >/dev/null 2>&1 || true' EXIT
+
+          ready=false
+          for _ in $(seq 1 30); do
+            if curl --fail --silent --max-time 2 \
+              --header 'Host: healthcheck.railway.app' \
+              http://127.0.0.1:18080/v1/health \
+              | jq -e '.success == true and .data.status == "ok"' >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 0.5
+          done
+
+          if [[ "$ready" != "true" ]]; then
+            echo 'ERROR: Container failed health readiness check. Logs:' >&2
+            docker logs kantin-cerdas-ci >&2 || true
+            exit 1
+          fi
+
+          curl --fail-with-body --silent --show-error --max-time 2 \
+            --header 'Host: kantin-ci.up.railway.app' \
+            http://127.0.0.1:18080/v1/health \
+            | jq -e '.success == true and .data.status == "ok"'
+
+          blocked_code=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --max-time 2 --header 'Host: evil.example.com' \
+            http://127.0.0.1:18080/v1/health)
+          test "$blocked_code" = "403"
+
+  ci-gate:
+    name: CI Required Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: ${{ always() }}
+    needs: [hygiene, backend, sql-migrations, flutter, docker-backend]
+    env:
+      HYGIENE: ${{ needs.hygiene.result }}
+      BACKEND: ${{ needs.backend.result }}
+      SQL: ${{ needs.sql-migrations.result }}
+      FLUTTER: ${{ needs.flutter.result }}
+      DOCKER: ${{ needs.docker-backend.result }}
+    steps:
+      - name: Enforce all required checks succeeded
+        run: |
+          set -euo pipefail
+          failed=0
+          for job in HYGIENE BACKEND SQL FLUTTER DOCKER; do
+            echo "$job: ${!job}"
+            if [[ "${!job}" != "success" ]]; then
+              failed=1
+            fi
+          done
+          exit "$failed"

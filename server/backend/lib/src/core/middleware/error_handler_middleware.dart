@@ -32,6 +32,7 @@ class ErrorHandlerMiddleware {
             statusCode: error.statusCode,
             code: error.code,
             message: error.message,
+            reason: error.reason,
           );
         } catch (error, stackTrace) {
           _logException(request: request, error: error, stackTrace: stackTrace);

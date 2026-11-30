@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,6 +18,8 @@ class _RecordedCall {
 class _FakeAdminRepository implements AdminRepository {
   final List<_RecordedCall> calls = [];
   KcApiException? nextError;
+  Future<List<AdminUserDto>> Function(String query)? onListUsers;
+  Future<List<AdminStallDto>> Function(String query)? onListStalls;
 
   @override
   Future<AdminApplicationDto> reviewApplication({
@@ -126,6 +130,7 @@ class _FakeAdminRepository implements AdminRepository {
     int offset = 0,
   }) async {
     calls.add(_RecordedCall('listUsers', {'query': query}));
+    if (onListUsers != null) return onListUsers!(query);
     return [
       AdminUserDto(
         id: 'user-1',
@@ -154,6 +159,7 @@ class _FakeAdminRepository implements AdminRepository {
     int offset = 0,
   }) async {
     calls.add(_RecordedCall('listStalls', {'query': query}));
+    if (onListStalls != null) return onListStalls!(query);
     return const [];
   }
 
@@ -339,6 +345,162 @@ void main() {
         final state = container.read(adminDashboardControllerProvider);
         expect(state.dashboard, isNull);
         expect(state.errorMessage, 'Layanan Admin sedang tidak tersedia.');
+      },
+    );
+  });
+
+  group('Audit Hardening — Debounce & Stale-Response Guard', () {
+    test(
+      'AdminUsersController: setQueryDebounced menggabungkan ketikan cepat dan mengabaikan respons query lama',
+      () async {
+        final slowOld = Completer<List<AdminUserDto>>();
+        final fakeRepo = _FakeAdminRepository()
+          ..onListUsers = (query) {
+            if (query == 'lama') return slowOld.future;
+            return Future.value([
+              AdminUserDto(
+                id: 'u-$query',
+                email: '$query@kampus.ac.id',
+                displayName: 'User $query',
+                role: KcAccountRole.customer,
+                isActive: true,
+                emailVerified: true,
+                createdAt: DateTime.utc(2026, 11, 20),
+                activeOrderIndicator: ActiveOrderIndicatorDto.empty('u-$query'),
+              ),
+            ]);
+          };
+
+        final container = ProviderContainer(
+          overrides: [
+            adminRepositoryProvider.overrideWithValue(fakeRepo),
+            adminSearchDebounceProvider.overrideWithValue(
+              const Duration(milliseconds: 40),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final ctrl = container.read(adminUsersControllerProvider.notifier);
+        ctrl.setQueryDebounced('b', bearerToken: 'token-admin');
+        ctrl.setQueryDebounced('bu', bearerToken: 'token-admin');
+        ctrl.setQueryDebounced('budi', bearerToken: 'token-admin');
+        expect(fakeRepo.calls, isEmpty);
+
+        await Future<void>.delayed(const Duration(milliseconds: 90));
+        expect(fakeRepo.calls, hasLength(1));
+        expect(fakeRepo.calls.single.payload['query'], 'budi');
+        expect(
+          container.read(adminUsersControllerProvider).items.single.displayName,
+          'User budi',
+        );
+
+        final oldReq = ctrl.loadUsers(
+          query: 'lama',
+          bearerToken: 'token-admin',
+        );
+        await ctrl.loadUsers(query: 'baru', bearerToken: 'token-admin');
+        expect(
+          container.read(adminUsersControllerProvider).items.single.displayName,
+          'User baru',
+        );
+
+        slowOld.complete([
+          AdminUserDto(
+            id: 'u-lama',
+            email: 'lama@kampus.ac.id',
+            displayName: 'User lama',
+            role: KcAccountRole.customer,
+            isActive: true,
+            emailVerified: true,
+            createdAt: DateTime.utc(2026, 11, 20),
+            activeOrderIndicator: ActiveOrderIndicatorDto.empty('u-lama'),
+          ),
+        ]);
+        await oldReq;
+
+        expect(
+          container.read(adminUsersControllerProvider).items.single.displayName,
+          'User baru',
+        );
+      },
+    );
+
+    test(
+      'AdminStallsController: setQueryDebounced menggabungkan ketikan cepat dan mengabaikan respons query lama',
+      () async {
+        final slowOld = Completer<List<AdminStallDto>>();
+        final fakeRepo = _FakeAdminRepository()
+          ..onListStalls = (query) {
+            if (query == 'lama') return slowOld.future;
+            return Future.value([
+              AdminStallDto(
+                id: 'st-$query',
+                ownerId: 'own-1',
+                ownerName: 'Owner',
+                ownerEmail: 'own@kampus.ac.id',
+                ownerIsActive: true,
+                name: 'Kantin $query',
+                campus: 'Kampus',
+                block: 'Blok A',
+                isListed: true,
+                isOpen: true,
+                waitMinutes: 10,
+              ),
+            ]);
+          };
+
+        final container = ProviderContainer(
+          overrides: [
+            adminRepositoryProvider.overrideWithValue(fakeRepo),
+            adminSearchDebounceProvider.overrideWithValue(
+              const Duration(milliseconds: 40),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final ctrl = container.read(adminStallsControllerProvider.notifier);
+        ctrl.setQueryDebounced('s', bearerToken: 'token-admin');
+        ctrl.setQueryDebounced('sa', bearerToken: 'token-admin');
+        ctrl.setQueryDebounced('sari', bearerToken: 'token-admin');
+        expect(fakeRepo.calls, isEmpty);
+
+        await Future<void>.delayed(const Duration(milliseconds: 90));
+        expect(fakeRepo.calls, hasLength(1));
+        expect(fakeRepo.calls.single.payload['query'], 'sari');
+        expect(
+          container.read(adminStallsControllerProvider).items.single.name,
+          'Kantin sari',
+        );
+
+        final oldReq = ctrl.loadStalls(
+          query: 'lama',
+          bearerToken: 'token-admin',
+        );
+        await ctrl.loadStalls(query: 'baru', bearerToken: 'token-admin');
+
+        slowOld.complete(const [
+          AdminStallDto(
+            id: 'st-lama',
+            ownerId: 'own-1',
+            ownerName: 'Owner',
+            ownerEmail: 'own@kampus.ac.id',
+            ownerIsActive: true,
+            name: 'Kantin lama',
+            campus: 'Kampus',
+            block: 'Blok A',
+            isListed: true,
+            isOpen: true,
+            waitMinutes: 10,
+          ),
+        ]);
+        await oldReq;
+
+        expect(
+          container.read(adminStallsControllerProvider).items.single.name,
+          'Kantin baru',
+        );
       },
     );
   });

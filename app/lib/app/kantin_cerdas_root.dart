@@ -9,54 +9,50 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kantin_cerdas/app/app_bootstrap_controller.dart';
 import 'package:kantin_cerdas/core/cache/kc_account_media_cache.dart';
 import 'package:kantin_cerdas/core/config/app_config.dart';
-import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
 import 'package:kantin_cerdas/core/network/kc_request_deduplicator.dart';
 import 'package:kantin_cerdas/core/router/kc_app_router.dart';
 import 'package:kantin_cerdas/core/router/kc_role_router.dart';
 import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
 import 'package:kantin_cerdas/features/ai/data/storage/kc_ai_chat_storage.dart';
 import 'package:kantin_cerdas/features/admin/application/admin_controllers.dart';
-import 'package:kantin_cerdas/features/admin/application/admin_state.dart';
+import 'package:kantin_cerdas/features/admin/presentation/admin_routes.dart';
 import 'package:kantin_cerdas/features/admin/data/repositories/admin_repository.dart';
 import 'package:kantin_cerdas/features/admin/presentation/pages/admin_account_page.dart';
-import 'package:kantin_cerdas/features/admin/presentation/pages/admin_application_detail_page.dart';
 import 'package:kantin_cerdas/features/admin/presentation/pages/admin_shell_page.dart';
-import 'package:kantin_cerdas/features/admin/presentation/pages/admin_stall_detail_page.dart';
-import 'package:kantin_cerdas/features/admin/presentation/pages/admin_user_detail_page.dart';
 import 'package:kantin_cerdas/features/ai/application/ai_controller.dart';
-import 'package:kantin_cerdas/features/ai/presentation/pages/food_assistant_page.dart';
+import 'package:kantin_cerdas/features/ai/presentation/ai_routes.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
+import 'package:kantin_cerdas/features/auth/application/auth_photo_providers.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
 import 'package:kantin_cerdas/features/auth/data/auth_platform.dart';
 import 'package:kantin_cerdas/features/customer/application/customer_controllers.dart';
+import 'package:kantin_cerdas/features/customer/presentation/customer_routes.dart';
 import 'package:kantin_cerdas/features/customer/application/customer_state.dart';
 import 'package:kantin_cerdas/features/customer/application/customer_media.dart';
-import 'package:kantin_cerdas/features/customer/data/repositories/checkout_attempt_store.dart';
+import 'package:kantin_cerdas/features/customer/data/checkout_connectivity.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 import 'package:kantin_cerdas/features/customer/data/repositories/customer_repository.dart';
 import 'package:kantin_cerdas/features/customer/presentation/pages/cart_page.dart';
 import 'package:kantin_cerdas/features/customer/presentation/pages/checkout_page.dart';
-import 'package:kantin_cerdas/features/customer/presentation/pages/customer_order_detail_page.dart';
 import 'package:kantin_cerdas/features/customer/presentation/pages/customer_shell_page.dart';
 import 'package:kantin_cerdas/features/customer/presentation/pages/edit_profile_settings_page.dart';
-import 'package:kantin_cerdas/features/customer/presentation/pages/menu_detail_page.dart';
 import 'package:kantin_cerdas/features/customer/presentation/pages/owner_application_page.dart';
-import 'package:kantin_cerdas/features/customer/presentation/pages/stall_detail_page.dart';
 import 'package:kantin_cerdas/features/notifications/application/push_notification_coordinator.dart';
+import 'package:kantin_cerdas/features/notifications/application/push_order_access.dart';
 import 'package:kantin_cerdas/features/notifications/application/realtime_order_sync_controller.dart';
 import 'package:kantin_cerdas/features/notifications/data/clients/push_messaging_client.dart';
+import 'package:kantin_cerdas/features/notifications/data/clients/push_installation_fence.dart';
 import 'package:kantin_cerdas/features/notifications/data/models/notification_models.dart';
 import 'package:kantin_cerdas/features/owner/application/owner_controllers.dart';
+import 'package:kantin_cerdas/features/owner/presentation/owner_routes.dart';
+import 'package:kantin_cerdas/features/owner/application/owner_media.dart';
 import 'package:kantin_cerdas/features/owner/application/owner_state.dart';
 import 'package:kantin_cerdas/features/owner/data/repositories/owner_repository.dart';
 import 'package:kantin_cerdas/features/owner/presentation/pages/owner_account_page.dart';
-import 'package:kantin_cerdas/features/owner/presentation/pages/owner_categories_page.dart';
 import 'package:kantin_cerdas/features/owner/presentation/pages/owner_menu_form_page.dart';
-import 'package:kantin_cerdas/features/owner/presentation/pages/owner_order_detail_page.dart';
+import 'package:kantin_cerdas/features/owner/presentation/pages/owner_order_camera_page.dart';
 import 'package:kantin_cerdas/features/owner/presentation/pages/owner_order_scan_page.dart';
-import 'package:kantin_cerdas/features/owner/presentation/pages/owner_shell_page.dart';
-import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
-import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
+import 'package:kantin_cerdas/features/owner/presentation/owner_shell_wiring.dart';
 
 /// Composition root produksi yang menyambungkan:
 /// Splash/Session Restore -> Auth Flow -> Role Router otoritatif
@@ -66,15 +62,15 @@ class KantinCerdasRoot extends ConsumerStatefulWidget {
   const KantinCerdasRoot({
     super.key,
     required this.child,
+    required this.rootNavigatorKey,
     this.autoRestoreSession = true,
     this.initialDeepLink,
-    this.deviceId = 'android-local-device',
   });
 
   final bool autoRestoreSession;
   final Uri? initialDeepLink;
-  final String deviceId;
   final Widget child;
+  final GlobalKey<NavigatorState> rootNavigatorKey;
 
   static Widget roleHome(BuildContext context, KcWorkspaceArea area, int tab) =>
       context.findAncestorStateOfType<_KantinCerdasRootState>()!._roleHome(
@@ -99,6 +95,8 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
   bool _initialPushChecked = false;
   Future<void>? _logoutInFlight;
   Completer<void>? _logoutMarker;
+  bool _isOpeningCart = false;
+  bool _isOpeningCheckout = false;
 
   @override
   void initState() {
@@ -107,6 +105,15 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
       onAuthoritativeRefresh: _handleAuthoritativeRefresh,
       onNavigateToDestination: _navigateToPushDestination,
       onForegroundBanner: _showForegroundBanner,
+      isCurrentMessage: _isCurrentPushMessage,
+      canAccessDestination: (destination) =>
+          ref.read(pushOrderAccessProvider)(destination),
+      claimForeground: (message) async =>
+          await ref
+              .read(pushInstallationFenceProvider)
+              ?.claimForeground(message)
+              .timeout(const Duration(seconds: 2)) ??
+          false,
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -127,23 +134,37 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
   void _attachPushStreams() {
     final pushClient = ref.read(pushMessagingClientProvider);
     _foregroundSub = pushClient.onForegroundMessage.listen((message) {
-      if (!mounted || ref.read(authControllerProvider).isLoggingOut) return;
-      unawaited(
-        _pushCoordinator?.handleIncoming(
-          message: message,
-          account: ref.read(authControllerProvider).account,
-        ),
-      );
+      unawaited(_handlePushMessage(message));
     });
     _openedAppSub = pushClient.onMessageOpenedApp.listen((message) {
-      if (!mounted || ref.read(authControllerProvider).isLoggingOut) return;
-      unawaited(
-        _pushCoordinator?.handleIncoming(
-          message: message,
-          account: ref.read(authControllerProvider).account,
-        ),
-      );
+      unawaited(_handlePushMessage(message));
     });
+  }
+
+  bool _canHandlePush(AuthState auth) {
+    if (!auth.isAuthenticated || auth.isLoggingOut) return false;
+    final realtime = ref.read(realtimeOrderSyncControllerProvider);
+    return realtime.activeUserId == auth.account?.id &&
+        realtime.registeredBindingId != null;
+  }
+
+  bool _isCurrentPushMessage(IncomingPushMessage message) {
+    if (!mounted || !_canHandlePush(ref.read(authControllerProvider))) {
+      return false;
+    }
+    final binding = ref
+        .read(realtimeOrderSyncControllerProvider)
+        .registeredBindingId;
+    return message.bindingId == binding &&
+        (message.expiresAt?.isAfter(DateTime.now()) ?? false);
+  }
+
+  Future<void> _handlePushMessage(IncomingPushMessage message) async {
+    if (!_isCurrentPushMessage(message)) return;
+    await _pushCoordinator?.handleIncoming(
+      message: message,
+      account: ref.read(authControllerProvider).account,
+    );
   }
 
   Future<void> _initializeAuth() async {
@@ -162,16 +183,38 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
         })
         .listen((_) {});
     await ready;
+    if (mounted && ref.read(authControllerProvider).session == null) {
+      await ref
+          .read(realtimeOrderSyncControllerProvider.notifier)
+          .cleanupOnLogout();
+    }
   }
 
   Future<void> _handleInitialLink(Uri? initial) async {
-    if (initial != null && await _handleDeepLink(initial)) return;
+    final deferredEmailChange =
+        initial != null &&
+        _parseAuthLink(initial)?.type == KcDeepLinkType.emailChange;
+    if (initial != null &&
+        !deferredEmailChange &&
+        await _handleDeepLink(initial)) {
+      return;
+    }
     if (mounted && widget.autoRestoreSession) {
       await ref
           .read(appBootstrapControllerProvider.notifier)
           .runStartupBootstrap();
     }
+    if (mounted && deferredEmailChange) {
+      // The confirmation dialog belongs over the route selected by bootstrap.
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) await _handleDeepLink(initial);
+    }
   }
+
+  KcDeepLinkIntent? _parseAuthLink(Uri uri) => parseAppDeepLink(
+    uri,
+    emailHost: ref.read(kcAppConfigProvider).authEmailLinkHost,
+  );
 
   Future<bool> _handleDeepLink(Uri uri) async {
     final auth = ref.read(authControllerProvider.notifier);
@@ -179,18 +222,50 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
       await auth.handleGoogleCallback(uri);
       return true;
     }
-    final intent = parseAppDeepLink(
-      uri,
-      emailHost: ref.read(kcAppConfigProvider).authEmailLinkHost,
-    );
+    final intent = _parseAuthLink(uri);
     if (intent == null) return false;
     switch (intent.type) {
       case KcDeepLinkType.passwordReset:
         await auth.openPasswordResetLink(intent.tokenHash ?? '');
       case KcDeepLinkType.emailVerification:
         auth.openVerificationLink(intent.tokenHash);
+      case KcDeepLinkType.emailChange:
+        await _confirmEmailChangeLink(intent.tokenHash);
     }
     return true;
+  }
+
+  Future<void> _confirmEmailChangeLink(String? tokenHash) async {
+    final epoch = ref.read(kcSessionEpochProvider);
+    final generation = epoch.current;
+    if (!epoch.isValid(generation)) return;
+    if (tokenHash == null) {
+      _showEmailChangeLinkMessage('Tautan perubahan email tidak valid.');
+      return;
+    }
+    final navigator = widget.rootNavigatorKey.currentState;
+    if (navigator == null || !navigator.mounted) return;
+    final confirmed = await KcConfirmSheet.show(
+      navigator.context,
+      title: 'Konfirmasi perubahan email?',
+      description: 'Lanjutkan hanya jika kamu meminta perubahan email ini.',
+      confirmLabel: 'Konfirmasi Email',
+    );
+    if (!mounted || confirmed != true || !epoch.isValid(generation)) return;
+    final error = await ref
+        .read(authControllerProvider.notifier)
+        .confirmAccountEmailChange(tokenHash);
+    if (!mounted || !epoch.isValid(generation)) return;
+    _showEmailChangeLinkMessage(
+      error ??
+          'Konfirmasi diterima. Ikuti tautan pada kedua alamat jika diminta.',
+    );
+  }
+
+  void _showEmailChangeLinkMessage(String message) {
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _handleAuthoritativeRefresh(String reason) async {
@@ -229,18 +304,12 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(
-            message.body.isNotEmpty
-                ? message.body
-                : (message.title.isNotEmpty
-                      ? message.title
-                      : 'Pembaruan pesanan tersedia.'),
-          ),
+          content: const Text('Pembaruan pesanan tersedia.'),
           action: SnackBarAction(
             label: 'Lihat',
             onPressed: () {
               if (epoch.isValid(generation)) {
-                _navigateToPushDestination(destination);
+                unawaited(_handlePushMessage(message.asTap()));
               }
             },
           ),
@@ -287,11 +356,16 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
             _syncedEpoch != epoch.current);
     if (scopeChanged) {
       final previousUserId = _syncedUserId;
+      // A role update can retain the same Supabase session. Without an
+      // acknowledged binding, a late DELETE could revoke the new role.
+      final roleRebind =
+          isAuth && previousUserId == account.id && _syncedRole != account.role;
       _deviceCleanup = ref
           .read(realtimeOrderSyncControllerProvider.notifier)
           .cleanupOnLogout(
             bearerToken: _syncedAccessToken,
             afterMarker: _logoutMarker?.future,
+            revokeUnconfirmed: !roleRebind,
           );
       if (isAuth) {
         for (final key in ref.read(roleNavigatorKeysProvider).values) {
@@ -380,7 +454,6 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
           .read(realtimeOrderSyncControllerProvider.notifier)
           .startForSession(
             session: activeSession,
-            deviceId: widget.deviceId,
             onAuthoritativeRefresh: _handleAuthoritativeRefresh,
             onSessionRevoked: (_) => unawaited(_handleServerSessionRevoked()),
           );
@@ -388,18 +461,18 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
       if (!_initialPushChecked &&
           mounted &&
           epoch.isValid(generation) &&
-          ref.read(authControllerProvider).isAuthenticated) {
+          _canHandlePush(ref.read(authControllerProvider))) {
         _initialPushChecked = true;
         final initialMsg = await ref
             .read(pushMessagingClientProvider)
             .getInitialMessage()
             .timeout(const Duration(seconds: 5))
             .catchError((Object _) => null);
-        if (initialMsg != null && mounted && epoch.isValid(generation)) {
-          await _pushCoordinator?.handleIncoming(
-            message: initialMsg,
-            account: account,
-          );
+        if (initialMsg != null &&
+            mounted &&
+            epoch.isValid(generation) &&
+            _canHandlePush(ref.read(authControllerProvider))) {
+          await _handlePushMessage(initialMsg);
         }
       }
     }
@@ -514,102 +587,66 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
       ref.read(aiAssistantControllerProvider.notifier).ensureStatusLoaded(),
     );
     _roleNavigator?.push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => Consumer(
-          builder: (ctx, ref, _) {
-            final aiState = ref.watch(aiAssistantControllerProvider);
-            final aiCtrl = ref.read(aiAssistantControllerProvider.notifier);
-            return FoodAssistantPage(
-              aiState: aiState,
-              onSendMessage: (text) => aiCtrl.sendMessage(text),
-              onSearchCatalogFallback: (q) => aiCtrl.searchCatalogFallback(q),
-              onOpenMenuDetail: (rec) => _pushMenuDetailById(rec.id),
-              onClearHistory: () => unawaited(aiCtrl.clearHistory()),
-            );
-          },
-        ),
-      ),
+      foodAssistantRoute(onOpenMenuDetail: _pushMenuDetailById),
     );
   }
 
   void _pushStallDetail(CatalogStallDto stall) {
+    unawaited(ref.read(customerCartControllerProvider.notifier).ensureLoaded());
     _roleNavigator?.push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => _AsyncRouteLoader<CustomerStallDetailDto>(
-          load: () => ref
-              .read(customerRepositoryProvider)
-              .getStallDetail(bearerToken: _bearer, stallId: stall.id),
-          loadingMessage: 'Memuat detail kantin...',
-          builder: (ctx, detail, reload) => Consumer(
-            builder: (_, ref, _) {
-              final cartState = ref.watch(customerCartControllerProvider);
-              return StallDetailPage(
-                detail: detail,
-                stallPhotoProvider: detail.stall.hasPhoto
-                    ? ref
-                          .watch(
-                            customerPhotoProvider((
-                              id: detail.stall.id,
-                              stall: true,
-                            )),
-                          )
-                          .asData
-                          ?.value
-                    : null,
-                cartItemCount: cartState.cart.itemCount,
-                onOpenCart: _pushCart,
-                onOpenMenu: (menu) => _pushMenuDetailById(menu.id),
-                onAddMenu: (menu) =>
-                    _addCustomerItem(ctx, menu.id, 1, null, false),
-                onRetry: reload,
-              );
-            },
-          ),
-        ),
+      customerStallDetailRoute(
+        load: () => ref
+            .read(customerRepositoryProvider)
+            .getStallDetail(bearerToken: _bearer, stallId: stall.id),
+        onOpenCart: _pushCart,
+        onOpenMenuDetail: _pushMenuDetailById,
+        adjustMenu: _adjustStallMenuOptimistic,
       ),
     );
   }
 
+  Future<void> _adjustStallMenuOptimistic(
+    BuildContext context,
+    CatalogStallDto stall,
+    CatalogMenuItemDto menu,
+    int delta,
+  ) async {
+    final cartCtrl = ref.read(customerCartControllerProvider.notifier);
+    final outcome = cartCtrl.adjustMenuQuantityOptimistic(
+      stall: stall,
+      menu: menu,
+      delta: delta,
+    );
+    if (!context.mounted) return;
+    if (outcome.status == CartAddStatus.requiresReplaceConfirmation) {
+      final confirmed = await KcConfirmSheet.show(
+        context,
+        title: 'Ganti isi keranjang?',
+        description:
+            'Keranjang berisi menu dari kantin lain. Ganti dengan menu yang dipilih?',
+        confirmLabel: 'Ganti Keranjang',
+        isDestructive: true,
+      );
+      if (confirmed != true || !context.mounted) return;
+      await _addCustomerItem(context, menu.id, 1, null, true);
+      return;
+    }
+    if (outcome.errorMessage != null && outcome.errorMessage!.isNotEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(outcome.errorMessage!)));
+    }
+  }
+
   void _pushMenuDetailById(String menuId) {
     _roleNavigator?.push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => _AsyncRouteLoader<CustomerMenuDetailDto>(
-          load: () => ref
-              .read(customerRepositoryProvider)
-              .getMenuDetail(bearerToken: _bearer, menuId: menuId),
-          loadingMessage: 'Memuat detail menu...',
-          builder: (ctx, detail, _) => Consumer(
-            builder: (innerCtx, ref, _) {
-              final cartState = ref.watch(customerCartControllerProvider);
-              return MenuDetailPage(
-                detail: detail,
-                photoProvider: detail.menu.hasPhoto
-                    ? ref
-                          .watch(
-                            customerPhotoProvider((id: menuId, stall: false)),
-                          )
-                          .asData
-                          ?.value
-                    : null,
-                currentCartStallId: cartState.cart.stall?.id,
-                currentCartStallName: cartState.cart.stall?.name,
-                cartItemCount: cartState.cart.itemCount,
-                isSubmitting: cartState.isMutating,
-                onOpenCart: _pushCart,
-                onAddToCart: (qty, note, replace) async {
-                  final added = await _addCustomerItem(
-                    innerCtx,
-                    menuId,
-                    qty,
-                    note,
-                    replace,
-                  );
-                  if (added && innerCtx.mounted) Navigator.of(innerCtx).pop();
-                },
-              );
-            },
-          ),
-        ),
+      customerMenuDetailRoute(
+        load: () => ref
+            .read(customerRepositoryProvider)
+            .getMenuDetail(bearerToken: _bearer, menuId: menuId),
+        onOpenCart: _pushCart,
+        addItem: _addCustomerItem,
+        menuId: menuId,
       ),
     );
   }
@@ -651,124 +688,248 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
     return result.status == CartAddStatus.added;
   }
 
-  void _pushCart() {
-    unawaited(
-      ref.read(customerCheckoutControllerProvider.notifier).restorePending(),
-    );
-    unawaited(ref.read(customerCartControllerProvider.notifier).ensureLoaded());
-    _roleNavigator?.push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => Consumer(
-          builder: (ctx, ref, _) {
-            final cartState = ref.watch(customerCartControllerProvider);
-            final cartCtrl = ref.read(customerCartControllerProvider.notifier);
-            return CartPage(
-              cart: cartState.cart,
-              onRecoverCheckout:
-                  ref.watch(customerCheckoutControllerProvider).isUncertain
-                  ? _pushCheckout
-                  : null,
-              onRetry: () => cartCtrl.loadCart(),
-              isLoading: cartState.isLoading,
-              isMutating: cartState.isMutating,
-              errorMessage: cartState.errorMessage,
-              onUpdateQuantity: (id, qty) =>
-                  cartCtrl.updateItem(itemId: id, quantity: qty),
-              onUpdateItemNote: (id, note) {
-                final existing = cartState.cart.items
-                    .where((e) => e.id == id)
-                    .firstOrNull;
-                if (existing == null) return;
-                cartCtrl.updateItem(
-                  itemId: id,
-                  quantity: existing.quantity,
-                  itemNote: note,
-                  includeItemNote: true,
-                );
-              },
-              onUpdateGeneralNote: cartCtrl.setGeneralNote,
-              onAcknowledgePrices: cartCtrl.acknowledgePrices,
-              onProceedCheckout: _pushCheckout,
-              onBrowseStalls: () => Navigator.of(ctx).pop(),
-            );
-          },
+  Future<void> _pushCart() async {
+    if (_isOpeningCart) return;
+    _isOpeningCart = true;
+    final epoch = ref.read(kcSessionEpochProvider);
+    final capturedEpoch = epoch.current;
+    try {
+      final cartCtrl = ref.read(customerCartControllerProvider.notifier);
+      if (cartCtrl.hasPendingSyncs) {
+        await cartCtrl.flushPendingSyncs();
+      }
+      if (!mounted || !epoch.isValid(capturedEpoch)) return;
+      unawaited(
+        ref.read(customerCheckoutControllerProvider.notifier).restorePending(),
+      );
+      unawaited(cartCtrl.ensureLoaded());
+      _roleNavigator?.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => Consumer(
+            builder: (ctx, ref, _) {
+              ref.listen<CustomerCartState>(customerCartControllerProvider, (
+                prev,
+                next,
+              ) {
+                if (next.syncErrorId != (prev?.syncErrorId ?? 0) &&
+                    next.syncErrorMessage != null &&
+                    next.syncErrorMessage!.isNotEmpty &&
+                    ctx.mounted) {
+                  ScaffoldMessenger.of(ctx)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      SnackBar(content: Text(next.syncErrorMessage!)),
+                    );
+                }
+              });
+
+              final cartState = ref.watch(customerCartControllerProvider);
+              final cartCtrl = ref.read(
+                customerCartControllerProvider.notifier,
+              );
+              return CartPage(
+                cart: cartState.cart,
+                onRecoverCheckout:
+                    ref.watch(customerCheckoutControllerProvider).isUncertain
+                    ? () => unawaited(_pushCheckout(ctx, isRecovery: true))
+                    : null,
+                onRetry: cartState.syncReviewMessage != null
+                    ? cartCtrl.reviewAfterSyncFailure
+                    : cartCtrl.loadCart,
+                isLoading: cartState.isLoading,
+                isMutating: cartState.isMutating,
+                hasPendingSync: cartState.hasPendingSync,
+                errorMessage: cartState.errorMessage,
+                syncReviewMessage: cartState.syncReviewMessage,
+                onUpdateQuantity: (id, qty) {
+                  final existing = cartState.cart.items
+                      .where((e) => e.id == id)
+                      .firstOrNull;
+                  if (existing == null) return;
+                  cartCtrl.adjustCartItemQuantityOptimistic(
+                    itemId: id,
+                    delta: qty - existing.quantity,
+                  );
+                },
+                onUpdateItemNote: (id, note) {
+                  final existing = cartState.cart.items
+                      .where((e) => e.id == id)
+                      .firstOrNull;
+                  if (existing == null) return;
+                  cartCtrl.updateItem(
+                    itemId: id,
+                    quantity: existing.quantity,
+                    itemNote: note,
+                    includeItemNote: true,
+                  );
+                },
+                onUpdateGeneralNote: cartCtrl.setGeneralNote,
+                onAcknowledgePrices: cartCtrl.acknowledgePrices,
+                onProceedCheckout: () => unawaited(_pushCheckout(ctx)),
+                onBrowseStalls: () => Navigator.of(ctx).pop(),
+              );
+            },
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      _isOpeningCart = false;
+    }
   }
 
-  void _pushCheckout() {
-    unawaited(
-      ref.read(customerCheckoutControllerProvider.notifier).restorePending(),
-    );
-    _roleNavigator?.push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => Consumer(
-          builder: (ctx, ref, _) {
-            final cartState = ref.watch(customerCartControllerProvider);
-            final checkoutState = ref.watch(customerCheckoutControllerProvider);
-            final checkoutCtrl = ref.read(
-              customerCheckoutControllerProvider.notifier,
-            );
-            return CheckoutPage(
-              cart: cartState.cart,
-              checkoutState: checkoutState.copyWith(
-                isOffline:
-                    ref.watch(checkoutOfflineProvider).asData?.value ?? true,
-              ),
-              onBackToCartForReview: () {
-                unawaited(
-                  ref.read(customerCartControllerProvider.notifier).loadCart(),
-                );
-                Navigator.of(ctx).pop();
-              },
-              onSubmitOrder: () async {
-                final order = await checkoutCtrl.submitCheckout(
-                  cart: cartState.cart,
-                );
-                if (order != null && ctx.mounted) {
+  Future<void> _pushCheckout(
+    BuildContext origin, {
+    bool isRecovery = false,
+  }) async {
+    if (_isOpeningCheckout) return;
+    final originRoute = ModalRoute.of(origin);
+    final epoch = ref.read(kcSessionEpochProvider);
+    final capturedEpoch = epoch.current;
+    final navigator = _roleNavigator;
+    _isOpeningCheckout = true;
+    try {
+      final cartCtrl = ref.read(customerCartControllerProvider.notifier);
+      if (!isRecovery) {
+        final flushed = await cartCtrl.flushPendingSyncs();
+        if (!mounted ||
+            !epoch.isValid(capturedEpoch) ||
+            !flushed ||
+            !cartCtrl.canCheckout) {
+          return;
+        }
+      }
+      if (!mounted ||
+          !origin.mounted ||
+          !epoch.isValid(capturedEpoch) ||
+          originRoute?.isCurrent != true ||
+          navigator == null ||
+          navigator != _roleNavigator) {
+        return;
+      }
+      unawaited(
+        ref.read(customerCheckoutControllerProvider.notifier).restorePending(),
+      );
+      await navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => Consumer(
+            builder: (ctx, ref, _) {
+              final cartState = ref.watch(customerCartControllerProvider);
+              final checkoutState = ref.watch(
+                customerCheckoutControllerProvider,
+              );
+              final checkoutCtrl = ref.read(
+                customerCheckoutControllerProvider.notifier,
+              );
+              final offlineAsync = ref.watch(checkoutOfflineProvider);
+              final isOffline = offlineAsync.asData?.value ?? false;
+              ref.listen<AsyncValue<bool>>(checkoutOfflineProvider, (_, next) {
+                final v = next.asData?.value;
+                if (v != null) checkoutCtrl.setOffline(v);
+              });
+              return CheckoutPage(
+                cart: cartState.cart,
+                checkoutState: checkoutState.copyWith(isOffline: isOffline),
+                onBackToCartForReview: () {
+                  if (!mounted ||
+                      !epoch.isValid(capturedEpoch) ||
+                      !ctx.mounted ||
+                      ModalRoute.of(ctx)?.isCurrent != true) {
+                    return;
+                  }
+                  unawaited(
+                    ref
+                        .read(customerCartControllerProvider.notifier)
+                        .loadCart(),
+                  );
                   Navigator.of(ctx).pop();
-                  _pushCustomerOrderDetail(order);
-                }
-              },
-              onCheckUncertainAttempt: () async {
-                final order = await checkoutCtrl.checkUncertainAttempt();
-                if (order != null && ctx.mounted) {
-                  Navigator.of(ctx).pop();
-                  _pushCustomerOrderDetail(order);
-                }
-              },
-            );
-          },
+                },
+                cartReviewMessage:
+                    cartState.syncReviewMessage ??
+                    (cartState.isLoading ||
+                            cartState.hasPendingSync ||
+                            cartState.isMutating
+                        ? 'Tunggu sampai keranjang selesai diperbarui.'
+                        : cartState.errorMessage),
+                onSubmitOrder: () async {
+                  if (isRecovery ||
+                      !mounted ||
+                      !epoch.isValid(capturedEpoch) ||
+                      !ctx.mounted ||
+                      ModalRoute.of(ctx)?.isCurrent != true) {
+                    return;
+                  }
+                  final order = await checkoutCtrl.submitCheckout(
+                    cart: cartState.cart,
+                  );
+                  if (order != null &&
+                      mounted &&
+                      ctx.mounted &&
+                      epoch.isValid(capturedEpoch) &&
+                      ModalRoute.of(ctx)?.isCurrent == true) {
+                    Navigator.of(ctx).pop();
+                    _pushCustomerOrderDetail(order);
+                  }
+                },
+                onCheckUncertainAttempt: () async {
+                  if (!mounted ||
+                      !epoch.isValid(capturedEpoch) ||
+                      !ctx.mounted ||
+                      ModalRoute.of(ctx)?.isCurrent != true) {
+                    return;
+                  }
+                  final order = await checkoutCtrl.checkUncertainAttempt();
+                  if (mounted &&
+                      ctx.mounted &&
+                      epoch.isValid(capturedEpoch) &&
+                      ModalRoute.of(ctx)?.isCurrent == true) {
+                    if (order != null) {
+                      Navigator.of(ctx).pop();
+                      _pushCustomerOrderDetail(order);
+                    } else if (isRecovery &&
+                        !ref
+                            .read(customerCheckoutControllerProvider)
+                            .isUncertain) {
+                      Navigator.of(ctx).pop();
+                    }
+                  }
+                },
+              );
+            },
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      _isOpeningCheckout = false;
+    }
   }
 
   void _pushCustomerOrderDetailById(String orderId) {
     _roleNavigator?.push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => _AsyncRouteLoader<CustomerOrderDetailDto>(
-          load: () => ref
-              .read(customerRepositoryProvider)
-              .getOrderDetail(bearerToken: _bearer, orderId: orderId),
-          loadingMessage: 'Memuat detail pesanan...',
-          builder: (ctx, detail, reload) => CustomerOrderDetailPage(
-            order: detail,
-            onCancelOrder: () async {
-              final updated = await ref
-                  .read(customerOrdersControllerProvider.notifier)
-                  .cancelOrder(detail.summary.id);
-              if (updated != null) reload();
-            },
-          ),
-        ),
+      customerOrderDetailRoute(
+        load: () => ref
+            .read(customerRepositoryProvider)
+            .getOrderDetail(bearerToken: _bearer, orderId: orderId),
       ),
     );
   }
 
   void _pushCustomerOrderDetail(CustomerOrderDetailDto detail) {
     _pushCustomerOrderDetailById(detail.summary.id);
+  }
+
+  Future<String?> Function(String, String) _scopedCredentialChange(
+    AuthAccountDto account,
+    Future<String?> Function(String, String) change,
+  ) {
+    final epoch = ref.read(kcSessionEpochProvider);
+    final generation = epoch.current;
+    return (currentPassword, value) async {
+      if (!mounted ||
+          !epoch.isValid(generation, expectedAccountId: account.id)) {
+        return 'Sesi akun telah berubah. Masuk kembali.';
+      }
+      return change(currentPassword, value);
+    };
   }
 
   void _pushEditProfileSettings(
@@ -783,8 +944,9 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
           builder: (ctx, ref, _) {
             final themeMode = ref.watch(kcThemeModeProvider);
             final authState = ref.watch(authControllerProvider);
+            final currentAccount = authState.account ?? account;
             return EditProfileSettingsPage(
-              account: authState.account ?? account,
+              account: currentAccount,
               themeMode: themeMode,
               initialSection: section,
               isLoggingOut: authState.isLoggingOut,
@@ -799,6 +961,14 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
               errorMessage: authState.errorMessage,
               onChangePhotoPressed: auth.pickProfilePhoto,
               onSaveName: auth.saveEditedProfile,
+              onChangeEmail: _scopedCredentialChange(
+                currentAccount,
+                auth.changeAccountEmail,
+              ),
+              onChangePassword: _scopedCredentialChange(
+                currentAccount,
+                auth.changeAccountPassword,
+              ),
               onThemeModeChanged: ref
                   .read(kcThemeModeProvider.notifier)
                   .setThemeMode,
@@ -830,6 +1000,9 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
             return OwnerApplicationPage(
               account: account,
               applicationState: appState,
+              onRetry: () => ref
+                  .read(customerOwnerApplicationControllerProvider.notifier)
+                  .loadState(),
               onSubmit:
                   ({
                     required plannedStallName,
@@ -869,15 +1042,18 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
             final isLoggingOut = ref.watch(
               authControllerProvider.select((s) => s.isLoggingOut),
             );
+            final currentAccount =
+                ref.watch(authControllerProvider.select((s) => s.account)) ??
+                account;
             return OwnerAccountPage(
-              account: account,
+              account: currentAccount,
               isLoggingOut: isLoggingOut,
               onOpenAccountInfo: () => _pushEditProfileSettings(
-                account,
+                currentAccount,
                 ProfileSettingsSection.editProfile,
               ),
               onOpenSettings: () => _pushEditProfileSettings(
-                account,
+                currentAccount,
                 ProfileSettingsSection.settings,
               ),
               onSwitchToCustomer: () {
@@ -897,42 +1073,12 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
   }
 
   void _pushOwnerOrderDetailById(String orderId) {
+    ref.read(ownerOrdersControllerProvider.notifier).clearError();
     _roleNavigator?.push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => _AsyncRouteLoader<OwnerOrderDetailDto>(
-          load: () => ref
-              .read(ownerRepositoryProvider)
-              .getOrder(bearerToken: _bearer, orderId: orderId),
-          loadingMessage: 'Memuat detail pesanan...',
-          builder: (ctx, detail, reload) => Consumer(
-            builder: (_, ref, _) {
-              final ordersState = ref.watch(ownerOrdersControllerProvider);
-              final ctrl = ref.read(ownerOrdersControllerProvider.notifier);
-              Future<void> run(Future<OwnerOrderDetailDto?> action) async {
-                final updated = await action;
-                if (updated != null) {
-                  unawaited(ctrl.loadOrders());
-                  reload();
-                }
-              }
-
-              return OwnerOrderDetailPage(
-                detail: detail,
-                isTransitioning: ordersState.isTransitioning,
-                errorMessage: ordersState.errorMessage,
-                onAccept: () => run(ctrl.accept(detail.summary.id)),
-                onReject: (r) => run(ctrl.reject(detail.summary.id, r)),
-                onMarkReady: () => run(ctrl.markReady(detail.summary.id)),
-                onFailFulfillment: (r) =>
-                    run(ctrl.failFulfillment(detail.summary.id, r)),
-                onComplete: () => run(ctrl.complete(detail.summary.id)),
-                onMarkNotPickedUp: () =>
-                    run(ctrl.markNotPickedUp(detail.summary.id)),
-                onFailPickup: (r) => run(ctrl.failPickup(detail.summary.id, r)),
-              );
-            },
-          ),
-        ),
+      ownerOrderDetailRoute(
+        load: () => ref
+            .read(ownerRepositoryProvider)
+            .getOrder(bearerToken: _bearer, orderId: orderId),
       ),
     );
   }
@@ -949,6 +1095,7 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
               lookupResult: state.lookupResult,
               isLookingUp: state.isLookingUp,
               lookupError: state.lookupError,
+              onTriggerCameraScan: () => _scanOwnerOrderCode(ctx),
               onLookupCode: (code) => unawaited(ctrl.lookupByCode(code)),
               onClearLookup: ctrl.clearLookup,
               onOpenOrderDetail: (detail) =>
@@ -960,29 +1107,41 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
     );
   }
 
+  Future<String?> _scanOwnerOrderCode(BuildContext context) async {
+    final account = ref.read(authControllerProvider).account;
+    final epoch = ref.read(kcSessionEpochProvider);
+    final generation = epoch.current;
+    final route = ModalRoute.of(context);
+    if (account == null ||
+        account.role != KcAccountRole.owner ||
+        !epoch.isValid(generation, expectedAccountId: account.id) ||
+        route?.isCurrent != true) {
+      return null;
+    }
+
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const OwnerOrderCameraPage()),
+    );
+    if (!mounted ||
+        !context.mounted ||
+        route?.isCurrent != true ||
+        !epoch.isValid(generation, expectedAccountId: account.id)) {
+      return null;
+    }
+    return code;
+  }
+
   void _pushOwnerCategories() {
     unawaited(
       ref.read(ownerCategoriesControllerProvider.notifier).ensureLoaded(),
     );
-    _roleNavigator?.push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => Consumer(
-          builder: (_, ref, _) {
-            final state = ref.watch(ownerCategoriesControllerProvider);
-            final ctrl = ref.read(ownerCategoriesControllerProvider.notifier);
-            return OwnerCategoriesPage(
-              categoriesState: state,
-              onCreateCategory: ctrl.createCategory,
-              onRenameCategory: ctrl.renameCategory,
-              onDeleteCategory: ctrl.deleteCategory,
-            );
-          },
-        ),
-      ),
-    );
+    _roleNavigator?.push<void>(ownerCategoriesRoute());
   }
 
   void _pushOwnerMenuForm({OwnerMenuDto? existing}) {
+    ref.read(ownerMenusControllerProvider.notifier).clearError();
+    final photoScope = ownerPhotoDraftProvider(Object());
+    var savedMenuId = existing?.id;
     unawaited(
       ref.read(ownerCategoriesControllerProvider.notifier).ensureLoaded(),
     );
@@ -993,11 +1152,42 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
             final catState = ref.watch(ownerCategoriesControllerProvider);
             final menuState = ref.watch(ownerMenusControllerProvider);
             final ctrl = ref.read(ownerMenusControllerProvider.notifier);
+            final draft = ref.watch(photoScope);
+            final photoCtrl = ref.read(photoScope.notifier);
+            final currentMenu =
+                menuState.activeMenus
+                    .where((menu) => menu.id == savedMenuId)
+                    .firstOrNull ??
+                existing;
             return OwnerMenuFormPage(
               categories: catState.items,
               existingMenu: existing,
-              isSaving: menuState.isMutating,
+              isSaving: menuState.isMutating || draft.uploading,
               errorMessage: menuState.errorMessage,
+              onPickPhoto: photoCtrl.pick,
+              onDiscardPhoto: () {
+                final target = photoCtrl.discard();
+                if (target != null) {
+                  ref.invalidate(customerPhotoProvider(target));
+                  unawaited(ctrl.loadMenus());
+                }
+              },
+              hasPendingPhoto: draft.photo != null,
+              isPickingPhoto: draft.picking,
+              photoError: draft.error,
+              photoProvider: draft.photo != null
+                  ? MemoryImage(draft.photo!.bytes)
+                  : currentMenu != null && currentMenu.hasPhoto
+                  ? ref
+                        .watch(
+                          ownerPhotoProvider((
+                            id: currentMenu.id,
+                            stall: false,
+                          )),
+                        )
+                        .asData
+                        ?.value
+                  : null,
               onSave:
                   ({
                     required name,
@@ -1006,16 +1196,25 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
                     required isAvailable,
                     required description,
                   }) async {
-                    final ok = await ctrl.saveMenu(
-                      menuId: existing?.id,
+                    final menu = await ctrl.saveMenu(
+                      menuId: savedMenuId,
                       name: name,
                       categoryId: categoryId,
                       price: price,
                       isAvailable: isAvailable,
                       description: description,
                     );
-                    if (ok && ctx.mounted) Navigator.of(ctx).pop();
-                    return ok;
+                    if (menu == null || !ctx.mounted) return false;
+                    savedMenuId = menu.id;
+                    if (ref.read(photoScope).photo != null) {
+                      final target = (id: menu.id, stall: false);
+                      final uploaded = await photoCtrl.upload(target);
+                      if (!uploaded || !ctx.mounted) return false;
+                      ref.invalidate(customerPhotoProvider(target));
+                      unawaited(ctrl.loadMenus());
+                    }
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                    return true;
                   },
               onArchive: existing != null && !existing.isArchived
                   ? () async {
@@ -1046,13 +1245,21 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
         builder: (_) => Consumer(
           builder: (ctx, ref, _) {
             final themeMode = ref.watch(kcThemeModeProvider);
-            final isLoggingOut = ref.watch(
-              authControllerProvider.select((s) => s.isLoggingOut),
-            );
+            final authState = ref.watch(authControllerProvider);
+            final auth = ref.read(authControllerProvider.notifier);
+            final currentAccount = authState.account ?? account;
             return AdminAccountPage(
-              account: account,
+              account: currentAccount,
               themeMode: themeMode,
-              isLoggingOut: isLoggingOut,
+              isLoggingOut: authState.isLoggingOut,
+              onChangeEmail: _scopedCredentialChange(
+                currentAccount,
+                auth.changeAccountEmail,
+              ),
+              onChangePassword: _scopedCredentialChange(
+                currentAccount,
+                auth.changeAccountPassword,
+              ),
               onThemeModeChanged: ref
                   .read(kcThemeModeProvider.notifier)
                   .setThemeMode,
@@ -1074,54 +1281,10 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
   void _pushAdminApplicationDetailById(String applicationId) {
     ref.read(adminApplicationsControllerProvider.notifier).clearMutationError();
     _roleNavigator?.push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => _AsyncRouteLoader<AdminApplicationDto>(
-          load: () => ref
-              .read(adminRepositoryProvider)
-              .getApplication(
-                bearerToken: _bearer,
-                applicationId: applicationId,
-              ),
-          loadingMessage: 'Memuat detail pengajuan...',
-          builder: (ctx, application, reload) => Consumer(
-            builder: (_, ref, _) {
-              final appState = ref.watch(adminApplicationsControllerProvider);
-              final ctrl = ref.read(
-                adminApplicationsControllerProvider.notifier,
-              );
-              return AdminApplicationDetailPage(
-                application: application,
-                isMutating: appState.isMutating,
-                errorMessage: appState.mutationErrorMessage,
-                onApprove: () async {
-                  final updated = await ctrl.approveApplication(application.id);
-                  if (updated != null) {
-                    unawaited(
-                      ref
-                          .read(adminDashboardControllerProvider.notifier)
-                          .loadDashboard(),
-                    );
-                    reload();
-                  }
-                },
-                onReject: (reason) async {
-                  final updated = await ctrl.rejectApplication(
-                    application.id,
-                    reason,
-                  );
-                  if (updated != null) {
-                    unawaited(
-                      ref
-                          .read(adminDashboardControllerProvider.notifier)
-                          .loadDashboard(),
-                    );
-                    reload();
-                  }
-                },
-              );
-            },
-          ),
-        ),
+      adminApplicationDetailRoute(
+        load: () => ref
+            .read(adminRepositoryProvider)
+            .getApplication(bearerToken: _bearer, applicationId: applicationId),
       ),
     );
   }
@@ -1129,46 +1292,20 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
   void _pushAdminUserDetailById(String userId) {
     ref.read(adminUsersControllerProvider.notifier).clearMutationError();
     _roleNavigator?.push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => _AsyncRouteLoader<AdminUserDto>(
-          load: () => ref
-              .read(adminRepositoryProvider)
-              .getUser(bearerToken: _bearer, userId: userId),
-          loadingMessage: 'Memuat detail pengguna...',
-          builder: (ctx, user, reload) => Consumer(
-            builder: (_, ref, _) {
-              final usersState = ref.watch(adminUsersControllerProvider);
-              final ctrl = ref.read(adminUsersControllerProvider.notifier);
-              return AdminUserDetailPage(
-                user: user,
-                isMutating: usersState.isMutating,
-                errorMessage: usersState.mutationErrorMessage,
-                onDeactivate: (reason) async {
-                  final updated = await ctrl.deactivateUser(user.id, reason);
-                  if (updated != null) reload();
-                },
-                onReactivate: () async {
-                  final updated = await ctrl.reactivateUser(user.id);
-                  if (updated != null) reload();
-                },
-              );
-            },
-          ),
-        ),
+      adminUserDetailRoute(
+        load: () => ref
+            .read(adminRepositoryProvider)
+            .getUser(bearerToken: _bearer, userId: userId),
       ),
     );
   }
 
   void _pushAdminStallDetailById(String stallId) {
     _roleNavigator?.push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => _AsyncRouteLoader<AdminStallDto>(
-          load: () => ref
-              .read(adminRepositoryProvider)
-              .getStall(bearerToken: _bearer, stallId: stallId),
-          loadingMessage: 'Memuat detail kantin...',
-          builder: (_, stall, _) => AdminStallDetailPage(stall: stall),
-        ),
+      adminStallDetailRoute(
+        load: () => ref
+            .read(adminRepositoryProvider)
+            .getStall(bearerToken: _bearer, stallId: stallId),
       ),
     );
   }
@@ -1226,15 +1363,7 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
                     .enterOwnerMode()
               : null,
         ),
-        KcWorkspaceArea.owner => OwnerShellPage(
-          key: ValueKey(account.id),
-          onOpenAccount: () => _pushOwnerAccount(account),
-          onOpenOrderDetail: (order) => _pushOwnerOrderDetailById(order.id),
-          onOpenOrderScan: _pushOwnerOrderScan,
-          onOpenCategories: _pushOwnerCategories,
-          onOpenAddMenu: () => _pushOwnerMenuForm(),
-          onOpenMenuDetail: (menu) => _pushOwnerMenuForm(existing: menu),
-        ),
+        KcWorkspaceArea.owner => _ownerHome(ref, account),
         KcWorkspaceArea.admin => AdminShellPage(
           key: ValueKey(account.id),
           onOpenAccount: () => _pushAdminAccount(account),
@@ -1247,95 +1376,17 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
       };
     },
   );
-}
 
-class _AsyncRouteLoader<T> extends ConsumerStatefulWidget {
-  const _AsyncRouteLoader({
-    required this.load,
-    required this.loadingMessage,
-    required this.builder,
-  });
-
-  final Future<T> Function() load;
-  final String loadingMessage;
-  final Widget Function(BuildContext context, T data, VoidCallback reload)
-  builder;
-
-  @override
-  ConsumerState<_AsyncRouteLoader<T>> createState() =>
-      _AsyncRouteLoaderState<T>();
-}
-
-class _AsyncRouteLoaderState<T> extends ConsumerState<_AsyncRouteLoader<T>> {
-  T? _data;
-  String? _error;
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_fetch());
-  }
-
-  Future<void> _fetch() async {
-    final epoch = ref.read(kcSessionEpochProvider);
-    if (epoch.isTerminating) return;
-    final capturedEpoch = epoch.current;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final result = await widget.load();
-      if (!mounted ||
-          !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
-        return;
-      }
-      setState(() {
-        _data = result;
-        _loading = false;
-      });
-    } on KcApiException catch (error) {
-      if (!mounted ||
-          !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
-        return;
-      }
-      setState(() {
-        _error = error.safeUserMessage;
-        _loading = false;
-      });
-    } catch (_) {
-      if (!mounted ||
-          !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
-        return;
-      }
-      setState(() {
-        _error = 'Gagal memuat data. Coba lagi.';
-        _loading = false;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_loading && _data == null) {
-      return Scaffold(
-        appBar: AppBar(),
-        body: KcLoadingState(message: widget.loadingMessage),
-      );
-    }
-    if (_error != null && _data == null) {
-      return Scaffold(
-        appBar: AppBar(),
-        body: KcEmptyState(
-          icon: Icons.cloud_off_outlined,
-          title: 'Gagal memuat halaman',
-          description: _error,
-          actionLabel: 'Coba Lagi',
-          onAction: _fetch,
-        ),
-      );
-    }
-    return widget.builder(context, _data as T, _fetch);
-  }
+  Widget _ownerHome(WidgetRef ref, AuthAccountDto account) => buildOwnerShell(
+    ref,
+    account,
+    onOpenAccount: () => _pushOwnerAccount(account),
+    onOpenOrderDetail: _pushOwnerOrderDetailById,
+    onOpenOrderScan: _pushOwnerOrderScan,
+    onOpenCategories: _pushOwnerCategories,
+    onOpenAddMenu: () => _pushOwnerMenuForm(),
+    onOpenMenuDetail: (menu) => _pushOwnerMenuForm(existing: menu),
+    invalidateCustomerPhoto: (target) =>
+        ref.invalidate(customerPhotoProvider(target)),
+  );
 }

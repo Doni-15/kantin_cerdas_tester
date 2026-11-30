@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- KcColors.dark.surface -->
+    <color name="kc_splash_surface">#161618</color>
+</resources>

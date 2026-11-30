@@ -1,3 +1,4 @@
+import 'package:kantin_cerdas/shared/widgets/kc_credential_actions.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_logout_guard.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_password_reset_action.dart';
 import 'package:flutter/material.dart';
@@ -30,6 +31,8 @@ class EditProfileSettingsPage extends StatefulWidget {
     this.onChangePhotoPressed,
     this.onSaveName,
     this.onRequestPasswordReset,
+    this.onChangeEmail,
+    this.onChangePassword,
   });
 
   final AuthAccountDto account;
@@ -45,6 +48,8 @@ class EditProfileSettingsPage extends StatefulWidget {
   final VoidCallback? onChangePhotoPressed;
   final ValueChanged<String>? onSaveName;
   final VoidCallback? onRequestPasswordReset;
+  final KcChangeCredential? onChangeEmail;
+  final KcChangeCredential? onChangePassword;
 
   @override
   State<EditProfileSettingsPage> createState() =>
@@ -55,6 +60,7 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
   late ProfileSettingsSection _section;
+  bool _isConfirmingPhoto = false;
 
   String get _initialName =>
       (widget.account.displayName ?? widget.account.suggestedName ?? '').trim();
@@ -78,19 +84,25 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
   }
 
   Future<void> _handleChangePhoto() async {
-    final confirmed = await KcConfirmSheet.show(
-      context,
-      title: widget.isGooglePhoto
-          ? 'Ganti foto profil dari Google?'
-          : 'Ubah foto profil?',
-      description: widget.isGooglePhoto
-          ? 'Foto profil dari Google akan diganti dengan foto baru yang kamu pilih.'
-          : 'Foto profil baru akan menggantikan foto saat ini setelah disimpan.',
-      confirmLabel: 'Pilih Foto',
-      cancelLabel: 'Batal',
-    );
-    if (confirmed == true) {
-      widget.onChangePhotoPressed?.call();
+    if (_isConfirmingPhoto || widget.isSaving) return;
+    _isConfirmingPhoto = true;
+    try {
+      final confirmed = await KcConfirmSheet.show(
+        context,
+        title: widget.isGooglePhoto
+            ? 'Ganti foto profil dari Google?'
+            : 'Ubah foto profil?',
+        description: widget.isGooglePhoto
+            ? 'Foto profil dari Google akan diganti dengan foto baru yang kamu pilih.'
+            : 'Foto profil baru akan menggantikan foto saat ini setelah disimpan.',
+        confirmLabel: 'Pilih Foto',
+        cancelLabel: 'Batal',
+      );
+      if (confirmed == true && mounted && !widget.isSaving) {
+        widget.onChangePhotoPressed?.call();
+      }
+    } finally {
+      _isConfirmingPhoto = false;
     }
   }
 
@@ -288,6 +300,11 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
                     style: textTheme.bodyMedium,
                   ),
                   const SizedBox(height: KcSpacing.sm),
+                  KcCredentialActions(
+                    onChangeEmail: widget.onChangeEmail,
+                    onChangePassword: widget.onChangePassword,
+                    isDisabled: widget.isLoggingOut,
+                  ),
                   ConstrainedBox(
                     constraints: const BoxConstraints(
                       minHeight: KcSizes.minimumTouchTarget,

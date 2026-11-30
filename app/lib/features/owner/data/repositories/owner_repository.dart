@@ -35,6 +35,7 @@ abstract interface class OwnerRepository {
     required String bearerToken,
     required bool isOpen,
   });
+  Future<Uint8List?> getStallPhoto({required String bearerToken});
   Future<Uint8List> uploadStallPhoto({
     required String bearerToken,
     required Uint8List bytes,
@@ -88,6 +89,10 @@ abstract interface class OwnerRepository {
     required String menuId,
   });
   Future<OwnerMenuDto> restoreMenu({
+    required String bearerToken,
+    required String menuId,
+  });
+  Future<Uint8List?> getMenuPhoto({
     required String bearerToken,
     required String menuId,
   });
@@ -285,6 +290,10 @@ class HttpOwnerRepository implements OwnerRepository {
       ),
     );
   }
+
+  @override
+  Future<Uint8List?> getStallPhoto({required String bearerToken}) =>
+      _client.getBytes('/owner/stall/photo', bearerToken: bearerToken);
 
   @override
   Future<Uint8List> uploadStallPhoto({
@@ -487,6 +496,13 @@ class HttpOwnerRepository implements OwnerRepository {
       ),
     );
   }
+
+  @override
+  Future<Uint8List?> getMenuPhoto({
+    required String bearerToken,
+    required String menuId,
+  }) =>
+      _client.getBytes('/owner/menus/$menuId/photo', bearerToken: bearerToken);
 
   @override
   Future<Uint8List> uploadMenuPhoto({

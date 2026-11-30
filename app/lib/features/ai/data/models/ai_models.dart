@@ -47,6 +47,15 @@ class AiQuotaSnapshotDto {
     );
   }
 
+  /// Mengembalikan `null` jika payload kuota tidak lengkap agar UI tidak pernah
+  /// memalsukan angka `0/10` atau status `isExhausted`.
+  static AiQuotaSnapshotDto? tryFromJson(Map<String, Object?> json) {
+    final dailyLimit = _optInt(json, 'daily_limit');
+    final remainingToday = _optInt(json, 'remaining_today');
+    if (dailyLimit == null || remainingToday == null) return null;
+    return AiQuotaSnapshotDto.fromJson(json);
+  }
+
   final String jakartaDate;
   final int dailyLimit;
   final int usedToday;
@@ -219,7 +228,7 @@ class AiChatResultDto {
       providerEnabled: json['provider_enabled'] == true,
       providerModel: _optStr(json, 'provider_model') ?? '',
       quota: quotaRaw is Map
-          ? AiQuotaSnapshotDto.fromJson(Map<String, Object?>.from(quotaRaw))
+          ? AiQuotaSnapshotDto.tryFromJson(Map<String, Object?>.from(quotaRaw))
           : null,
     );
   }
@@ -260,7 +269,7 @@ class AiStatusSnapshotDto {
       reasonCode: _optStr(json, 'reason_code') ?? '',
       reasonMessage: _optStr(json, 'reason_message') ?? '',
       quota: quotaRaw is Map
-          ? AiQuotaSnapshotDto.fromJson(Map<String, Object?>.from(quotaRaw))
+          ? AiQuotaSnapshotDto.tryFromJson(Map<String, Object?>.from(quotaRaw))
           : null,
     );
   }
@@ -288,7 +297,7 @@ class AiCatalogRecommendationsDto {
           )
           .toList(),
       quota: quotaRaw is Map
-          ? AiQuotaSnapshotDto.fromJson(Map<String, Object?>.from(quotaRaw))
+          ? AiQuotaSnapshotDto.tryFromJson(Map<String, Object?>.from(quotaRaw))
           : null,
     );
   }

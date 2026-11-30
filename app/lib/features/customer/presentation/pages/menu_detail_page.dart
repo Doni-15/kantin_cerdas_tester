@@ -42,6 +42,7 @@ class MenuDetailPage extends StatefulWidget {
 class _MenuDetailPageState extends State<MenuDetailPage> {
   int _quantity = 1;
   final _noteController = TextEditingController();
+  bool _isConfirming = false;
 
   @override
   void dispose() {
@@ -60,7 +61,7 @@ class _MenuDetailPageState extends State<MenuDetailPage> {
   }
 
   Future<void> _handleAddPressed() async {
-    if (!widget.detail.canOrder || widget.isSubmitting) return;
+    if (!widget.detail.canOrder || widget.isSubmitting || _isConfirming) return;
     var replaceStall = false;
     final hasOtherStall =
         widget.currentCartStallId != null &&
@@ -68,18 +69,24 @@ class _MenuDetailPageState extends State<MenuDetailPage> {
         widget.currentCartStallId != widget.detail.stall.id;
 
     if (hasOtherStall) {
-      final confirmed = await KcConfirmSheet.show(
-        context,
-        title: 'Ganti isi keranjang?',
-        description:
-            'Keranjang kamu saat ini berisi menu dari '
-            '${widget.currentCartStallName ?? 'kantin lain'}. '
-            'Ganti keranjang dengan menu dari ${widget.detail.stall.name}?',
-        confirmLabel: 'Ganti Keranjang',
-        cancelLabel: 'Batal',
-        isDestructive: true,
-      );
-      if (confirmed != true || !mounted) {
+      _isConfirming = true;
+      bool? confirmed;
+      try {
+        confirmed = await KcConfirmSheet.show(
+          context,
+          title: 'Ganti isi keranjang?',
+          description:
+              'Keranjang kamu saat ini berisi menu dari '
+              '${widget.currentCartStallName ?? 'kantin lain'}. '
+              'Ganti keranjang dengan menu dari ${widget.detail.stall.name}?',
+          confirmLabel: 'Ganti Keranjang',
+          cancelLabel: 'Batal',
+          isDestructive: true,
+        );
+      } finally {
+        _isConfirming = false;
+      }
+      if (confirmed != true || !mounted || widget.isSubmitting) {
         return;
       }
       replaceStall = true;

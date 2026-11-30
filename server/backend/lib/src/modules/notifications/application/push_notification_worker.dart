@@ -58,13 +58,18 @@ class PushNotificationWorker {
       claimed = deliveries.length;
 
       for (final delivery in deliveries) {
-        final payload = FcmMessagePayload.tryBuild(delivery);
+        final payload = FcmMessagePayload.tryBuild(
+          delivery,
+          now: now ?? _clock(),
+        );
         if (payload == null) {
           skipped++;
           await _safeComplete(
-            deliveryId: delivery.deliveryId,
+            delivery: delivery,
             outcome: FcmDeliveryOutcome.skipped,
-            errorCode: 'DISALLOWED_EVENT_OR_ROLE',
+            errorCode: delivery.bindingId == null
+                ? 'PUSH_BINDING_UNAVAILABLE'
+                : 'DISALLOWED_EVENT_OR_ROLE',
             now: currentTime,
           );
           continue;
@@ -81,7 +86,7 @@ class PushNotificationWorker {
           case FcmDeliveryOutcome.sent:
             sent++;
             await _safeComplete(
-              deliveryId: delivery.deliveryId,
+              delivery: delivery,
               outcome: FcmDeliveryOutcome.sent,
               providerMessageId: result.providerMessageId,
               now: currentTime,
@@ -99,7 +104,7 @@ class PushNotificationWorker {
                   : min(earliestRetrySeconds, delaySeconds);
             }
             await _safeComplete(
-              deliveryId: delivery.deliveryId,
+              delivery: delivery,
               outcome: FcmDeliveryOutcome.retryable,
               errorCode: result.errorCode ?? 'TRANSIENT_FAILURE',
               retryDelaySeconds: delaySeconds,
@@ -108,7 +113,7 @@ class PushNotificationWorker {
           case FcmDeliveryOutcome.failedPermanent:
             failedPermanent++;
             await _safeComplete(
-              deliveryId: delivery.deliveryId,
+              delivery: delivery,
               outcome: FcmDeliveryOutcome.failedPermanent,
               errorCode: result.errorCode ?? 'PERMANENT_FAILURE',
               deactivateDevice: result.deactivateDevice,
@@ -117,7 +122,7 @@ class PushNotificationWorker {
           case FcmDeliveryOutcome.skipped:
             skipped++;
             await _safeComplete(
-              deliveryId: delivery.deliveryId,
+              delivery: delivery,
               outcome: FcmDeliveryOutcome.skipped,
               errorCode: result.errorCode ?? 'SKIPPED',
               now: currentTime,
@@ -149,7 +154,7 @@ class PushNotificationWorker {
   }
 
   Future<void> _safeComplete({
-    required String deliveryId,
+    required PendingPushDelivery delivery,
     required FcmDeliveryOutcome outcome,
     String? errorCode,
     String? providerMessageId,
@@ -159,7 +164,8 @@ class PushNotificationWorker {
   }) async {
     try {
       await _store.completePushDelivery(
-        deliveryId: deliveryId,
+        deliveryId: delivery.deliveryId,
+        claimedDelivery: delivery,
         outcome: outcome,
         errorCode: errorCode,
         providerMessageId: providerMessageId,

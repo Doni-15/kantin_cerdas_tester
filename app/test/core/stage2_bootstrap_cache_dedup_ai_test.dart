@@ -23,6 +23,7 @@ import 'package:kantin_cerdas/features/ai/application/ai_state.dart';
 import 'package:kantin_cerdas/features/ai/data/storage/kc_ai_chat_storage.dart';
 import 'package:kantin_cerdas/features/ai/presentation/pages/food_assistant_page.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
+import 'package:kantin_cerdas/features/auth/application/auth_photo_providers.dart';
 import 'package:kantin_cerdas/features/auth/data/models/auth_models.dart';
 import 'package:kantin_cerdas/features/auth/presentation/pages/login_page.dart';
 import 'package:kantin_cerdas/features/customer/data/repositories/customer_repository.dart';
@@ -115,6 +116,7 @@ class _NoopNotificationsRepo implements NotificationsRepository {
   Future<PushDeviceRevocationDto> revokeDevice({
     required String bearerToken,
     required String deviceId,
+    String? bindingId,
   }) async => PushDeviceRevocationDto(
     deviceId: deviceId,
     revoked: true,

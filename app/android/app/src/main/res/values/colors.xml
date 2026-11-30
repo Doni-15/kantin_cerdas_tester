@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- KcColors.light.surface -->
+    <color name="kc_splash_surface">#FAFAFA</color>
+    <!-- Gradien terrakota resmi logo Kantin Cerdas -->
+    <color name="kc_launcher_bg_start">#D24C15</color>
+    <color name="kc_launcher_bg_center">#CA4412</color>
+    <color name="kc_launcher_bg_end">#BF3E10</color>
+</resources>

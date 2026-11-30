@@ -52,6 +52,8 @@ Handler buildAuthHandler(
       final response = await router.call(request);
       if (identical(response, Router.routeNotFound)) return response;
       return response.change(headers: noStoreHeaders);
+    } on InactiveAccountAuthException catch (exception) {
+      error = inactiveAccountException(reason: exception.reason);
     } on AuthFailure catch (failure) {
       error = authFailureException(failure);
     } on ApiException catch (exception) {
@@ -62,6 +64,7 @@ Handler buildAuthHandler(
       statusCode: error.statusCode,
       code: error.code,
       message: error.message,
+      reason: error.reason,
       headers: noStoreHeaders,
     );
   };

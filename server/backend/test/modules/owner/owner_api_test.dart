@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:kantin_cerdas_backend/src/app/bootstrap.dart';
 import 'package:kantin_cerdas_backend/src/core/config/app_config.dart';
 import 'package:kantin_cerdas_backend/src/core/config/env_config.dart';
 import 'package:kantin_cerdas_backend/src/core/errors/owner_errors.dart';
@@ -16,7 +15,8 @@ import 'package:kantin_cerdas_backend/src/modules/owner/domain/owner_store.dart'
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
-import '../../config_test.dart' show validEnvironment;
+import '../../support/app_runtime_fixtures.dart';
+import '../../support/valid_environment.dart' show validEnvironment;
 
 const _ownerAId = '10000000-0000-0000-0000-000000000001';
 const _ownerBId = '10000000-0000-0000-0000-000000000002';

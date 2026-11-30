@@ -165,6 +165,16 @@ class _LookupRecordingOwnerRepository implements OwnerRepository {
       throw UnimplementedError();
 
   @override
+  Future<Uint8List?> getStallPhoto({required String bearerToken}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Uint8List?> getMenuPhoto({
+    required String bearerToken,
+    required String menuId,
+  }) => throw UnimplementedError();
+
+  @override
   Future<List<OwnerCategoryDto>> listCategories({
     required String bearerToken,
   }) => throw UnimplementedError();

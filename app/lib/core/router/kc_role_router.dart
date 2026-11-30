@@ -43,7 +43,7 @@ final kcOwnerInCustomerModeProvider =
       KcOwnerWorkspaceToggleController.new,
     );
 
-enum KcDeepLinkType { passwordReset, emailVerification }
+enum KcDeepLinkType { passwordReset, emailVerification, emailChange }
 
 class KcDeepLinkIntent {
   const KcDeepLinkIntent({required this.type, this.tokenHash});
@@ -52,7 +52,7 @@ class KcDeepLinkIntent {
   final String? tokenHash;
 }
 
-/// Mem-parse deep link Auth (reset password / verifikasi email) dari URI masuk.
+/// Mem-parse deep link Auth (reset password, verifikasi, dan perubahan email) dari URI masuk.
 KcDeepLinkIntent? parseAppDeepLink(Uri uri, {required String emailHost}) {
   if (uri.userInfo.isNotEmpty || uri.hasPort) return null;
   final custom =
@@ -66,9 +66,28 @@ KcDeepLinkIntent? parseAppDeepLink(Uri uri, {required String emailHost}) {
     '/auth/reset-password' ||
     '/reset-password' when hosted => KcDeepLinkType.passwordReset,
     '/auth/verify-email' || '/verify-email' => KcDeepLinkType.emailVerification,
+    '/auth/change-email' when hosted => KcDeepLinkType.emailChange,
     _ => null,
   };
   if (type == null) return null;
+  if (type == KcDeepLinkType.emailChange) {
+    final String? token;
+    try {
+      final tokens = uri.queryParametersAll['token_hash'];
+      token = tokens?.length == 1 ? tokens!.single : null;
+    } on FormatException {
+      return KcDeepLinkIntent(type: type);
+    }
+    return KcDeepLinkIntent(
+      type: type,
+      tokenHash:
+          !uri.hasFragment &&
+              token != null &&
+              RegExp(r'^[A-Za-z0-9_-]{32,256}$').hasMatch(token)
+          ? token
+          : null,
+    );
+  }
   final token = uri.queryParameters['token_hash'];
   return KcDeepLinkIntent(
     type: type,

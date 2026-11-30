@@ -6,7 +6,9 @@ import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
 import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
 import 'package:kantin_cerdas/core/session/kc_auth_refresh_bridge.dart';
 import 'package:kantin_cerdas/features/auth/data/models/auth_models.dart';
+import 'package:kantin_cerdas/features/notifications/data/clients/kc_installation_identity.dart';
 import 'package:kantin_cerdas/features/notifications/data/clients/push_messaging_client.dart';
+import 'package:kantin_cerdas/features/notifications/data/clients/push_installation_fence.dart';
 import 'package:kantin_cerdas/features/notifications/data/clients/realtime_sse_client.dart';
 import 'package:kantin_cerdas/features/notifications/data/models/notification_models.dart';
 import 'package:kantin_cerdas/features/notifications/data/repositories/notifications_repository.dart';
@@ -19,6 +21,7 @@ class RealtimeSyncState {
     this.lastSeq = 0,
     this.activeUserId,
     this.registeredDeviceId,
+    this.registeredBindingId,
     this.registeredToken,
     this.pushAvailable = false,
     this.permissionStatus = PushPermissionStatus.unavailable,
@@ -30,6 +33,7 @@ class RealtimeSyncState {
   final int lastSeq;
   final String? activeUserId;
   final String? registeredDeviceId;
+  final String? registeredBindingId;
   final String? registeredToken;
   final bool pushAvailable;
   final PushPermissionStatus permissionStatus;
@@ -41,6 +45,7 @@ class RealtimeSyncState {
     int? lastSeq,
     Object? activeUserId = _sentinel,
     Object? registeredDeviceId = _sentinel,
+    Object? registeredBindingId = _sentinel,
     Object? registeredToken = _sentinel,
     bool? pushAvailable,
     PushPermissionStatus? permissionStatus,
@@ -56,6 +61,9 @@ class RealtimeSyncState {
       registeredDeviceId: identical(registeredDeviceId, _sentinel)
           ? this.registeredDeviceId
           : registeredDeviceId as String?,
+      registeredBindingId: identical(registeredBindingId, _sentinel)
+          ? this.registeredBindingId
+          : registeredBindingId as String?,
       registeredToken: identical(registeredToken, _sentinel)
           ? this.registeredToken
           : registeredToken as String?,
@@ -87,6 +95,8 @@ class RealtimeOrderSyncController extends Notifier<RealtimeSyncState> {
   int _retrySeconds = 1;
   static const _pushTimeout = Duration(seconds: 5);
   String? _registeringDevice;
+  String? _bindingBeingInstalled;
+  String? _possiblyRegisteredDevice;
   Future<void> _deviceWork = Future.value();
 
   @override
@@ -148,7 +158,6 @@ class RealtimeOrderSyncController extends Notifier<RealtimeSyncState> {
   /// Admin (`ADMIN-005`) dan profil belum lengkap ditolak secara eksplisit.
   Future<void> startForSession({
     required AuthSessionDto session,
-    required String deviceId,
     required Future<void> Function(String reason) onAuthoritativeRefresh,
     void Function(String reason)? onSessionRevoked,
   }) async {
@@ -185,7 +194,7 @@ class RealtimeOrderSyncController extends Notifier<RealtimeSyncState> {
     try {
       await _setupPushRegistration(
         bearerToken: session.accessToken,
-        deviceId: deviceId.trim(),
+        role: account.role,
         streamGeneration: gen,
         appEpoch: appEpoch,
       );
@@ -241,43 +250,92 @@ class RealtimeOrderSyncController extends Notifier<RealtimeSyncState> {
     String? bearerToken,
     Duration remoteTimeout = const Duration(seconds: 3),
     Future<void>? afterMarker,
+    bool revokeUnconfirmed = true,
   }) async {
     final tokenToUse = bearerToken ?? _activeBearer;
-    final deviceId = state.registeredDeviceId ?? _registeringDevice;
+    final deviceId =
+        state.registeredDeviceId ??
+        _registeringDevice ??
+        _possiblyRegisteredDevice;
+    final fence = ref.read(pushInstallationFenceProvider);
+    final bindingId = _bindingBeingInstalled ?? state.registeredBindingId;
+    final cleared = _clearPushBinding(fence, bindingId);
+    _bindingBeingInstalled = null;
     _resetLocal();
 
     // 2. Best-effort remote device revocation dengan batas waktu ketat.
     if (tokenToUse != null &&
         tokenToUse.isNotEmpty &&
         deviceId != null &&
-        deviceId.isNotEmpty) {
+        deviceId.isNotEmpty &&
+        (bindingId != null || revokeUnconfirmed)) {
       try {
         final repo = _repo;
         final work = _deviceWork.then((_) async {
           if (afterMarker != null) await afterMarker;
+          await cleared;
           final result = await repo
-              .revokeDevice(bearerToken: tokenToUse, deviceId: deviceId)
+              .revokeDevice(
+                bearerToken: tokenToUse,
+                deviceId: deviceId,
+                bindingId: bindingId,
+              )
               .timeout(remoteTimeout);
           return result.revoked;
         });
         _deviceWork = work.then<void>((_) {}, onError: (Object _) {});
         if (afterMarker != null) await afterMarker;
-        return await work.timeout(remoteTimeout);
+        final revoked = await work.timeout(remoteTimeout);
+        return await cleared && revoked;
       } catch (_) {
         // Best-effort saat logout/offline: jangan menggagalkan pembersihan lokal,
         // tetapi laporkan false secara jujur kepada pemanggil.
         return false;
       }
     }
-    return true;
+    return cleared;
+  }
+
+  Future<bool> _clearPushBinding(
+    PushInstallationFence? fence,
+    String? bindingId,
+  ) async {
+    if (fence == null) return true;
+    try {
+      return await fence.clear(bindingId).timeout(const Duration(seconds: 2));
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _setupPushRegistration({
     required String bearerToken,
-    required String deviceId,
+    required KcAccountRole role,
     required int streamGeneration,
     required int appEpoch,
   }) async {
+    final fence = ref.read(pushInstallationFenceProvider);
+    if (fence != null) {
+      final status = await _repo
+          .getStatus(bearerToken: bearerToken)
+          .timeout(_pushTimeout);
+      if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+      if (!status.fcmEnabled || !status.fcmConfigured) {
+        await _clearPushBinding(fence, state.registeredBindingId);
+        if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+        state = state.copyWith(
+          pushAvailable: false,
+          permissionStatus: PushPermissionStatus.unavailable,
+          registeredBindingId: null,
+          registeredDeviceId: null,
+          registeredToken: null,
+          errorMessage:
+              'Notifikasi server belum aktif. Pembaruan pesanan tetap berjalan.',
+        );
+        return;
+      }
+    }
+
     bool available;
     try {
       available = await _pushClient.initializeSafely().timeout(_pushTimeout);
@@ -291,12 +349,26 @@ class RealtimeOrderSyncController extends Notifier<RealtimeSyncState> {
       state = state.copyWith(
         pushAvailable: false,
         permissionStatus: PushPermissionStatus.unavailable,
+        errorMessage: fence == null
+            ? null
+            : 'Notifikasi belum siap. Pembaruan pesanan tetap berjalan.',
+      );
+      return;
+    }
+
+    final deviceId = await ref.read(kcInstallationIdentityProvider).load();
+    if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+    if (deviceId == null || deviceId.isEmpty || deviceId.length > 128) {
+      state = state.copyWith(
+        pushAvailable: false,
+        permissionStatus: PushPermissionStatus.unavailable,
+        errorMessage: 'Identitas instalasi untuk notifikasi belum tersedia.',
       );
       return;
     }
 
     final permission = await _pushClient.requestPermission().timeout(
-      _pushTimeout,
+      const Duration(minutes: 2),
     );
     if (!_isGenerationActive(streamGeneration, appEpoch)) return;
 
@@ -308,10 +380,11 @@ class RealtimeOrderSyncController extends Notifier<RealtimeSyncState> {
     final initialToken = await _pushClient.getToken().timeout(_pushTimeout);
     if (!_isGenerationActive(streamGeneration, appEpoch)) return;
 
-    if (initialToken != null && initialToken.trim().length >= 16) {
+    if (initialToken != null && _isValidFcmToken(initialToken.trim())) {
       await _registerTokenIfChanged(
         bearerToken: bearerToken,
         deviceId: deviceId,
+        role: role,
         fcmToken: initialToken.trim(),
         streamGeneration: streamGeneration,
         appEpoch: appEpoch,
@@ -325,11 +398,12 @@ class RealtimeOrderSyncController extends Notifier<RealtimeSyncState> {
         if (!_isGenerationActive(streamGeneration, appEpoch)) return;
         final clean = refreshedToken.trim();
         final currentBearer = _activeBearer;
-        if (clean.length < 16 || currentBearer == null) return;
+        if (!_isValidFcmToken(clean) || currentBearer == null) return;
         unawaited(
           _registerTokenIfChanged(
             bearerToken: currentBearer,
             deviceId: deviceId,
+            role: role,
             fcmToken: clean,
             streamGeneration: streamGeneration,
             appEpoch: appEpoch,
@@ -346,9 +420,21 @@ class RealtimeOrderSyncController extends Notifier<RealtimeSyncState> {
     );
   }
 
+  bool _isValidFcmToken(String token) =>
+      token.length >= 16 && token.length <= 512;
+
+  bool _registrationOutcomeUnknown(Object error) =>
+      error is! KcApiException ||
+      error.isNetworkError ||
+      error.isTimeout ||
+      error.statusCode == 408 ||
+      error.statusCode >= 500 ||
+      error.code == 'INVALID_RESPONSE';
+
   Future<void> _registerTokenIfChanged({
     required String bearerToken,
     required String deviceId,
+    required KcAccountRole role,
     required String fcmToken,
     required int streamGeneration,
     required int appEpoch,
@@ -372,14 +458,30 @@ class RealtimeOrderSyncController extends Notifier<RealtimeSyncState> {
         if (registration.deviceId != deviceId || !registration.isActive) {
           throw KcApiException.invalidResponse();
         }
-        if (_isGenerationActive(streamGeneration, appEpoch)) {
-          state = state.copyWith(
-            registeredDeviceId: deviceId,
-            registeredToken: fcmToken,
-          );
+        if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+        final bindingId = registration.bindingId;
+        final fence = ref.read(pushInstallationFenceProvider);
+        if (fence != null) {
+          if (bindingId == null) throw KcApiException.invalidResponse();
+          _bindingBeingInstalled = bindingId;
+          final installed = await fence
+              .bind(bindingId: bindingId, role: role.name)
+              .timeout(_pushTimeout);
+          if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+          if (!installed) throw KcApiException.invalidResponse();
         }
+        _possiblyRegisteredDevice = null;
+        state = state.copyWith(
+          registeredDeviceId: deviceId,
+          registeredBindingId: bindingId,
+          registeredToken: fcmToken,
+          errorMessage: null,
+        );
       } catch (error) {
         if (_isGenerationActive(streamGeneration, appEpoch)) {
+          if (_registrationOutcomeUnknown(error)) {
+            _possiblyRegisteredDevice = deviceId;
+          }
           state = state.copyWith(
             errorMessage: error is KcApiException
                 ? error.safeUserMessage
@@ -389,6 +491,7 @@ class RealtimeOrderSyncController extends Notifier<RealtimeSyncState> {
       } finally {
         if (_isGenerationActive(streamGeneration, appEpoch)) {
           _registeringDevice = null;
+          _bindingBeingInstalled = null;
         }
       }
     });
@@ -556,6 +659,7 @@ class RealtimeOrderSyncController extends Notifier<RealtimeSyncState> {
     stopStreamsImmediately();
     _refreshOrders = null;
     _registeringDevice = null;
+    _possiblyRegisteredDevice = null;
     _onSessionRevoked = null;
     _activeBearer = null;
     _hasConnectedOnce = false;

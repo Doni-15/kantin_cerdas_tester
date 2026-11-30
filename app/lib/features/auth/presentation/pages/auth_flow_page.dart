@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
+import 'package:kantin_cerdas/features/auth/application/auth_photo_providers.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
 import 'package:kantin_cerdas/features/auth/presentation/pages/forgot_password_page.dart';
 import 'package:kantin_cerdas/features/auth/presentation/pages/login_page.dart';

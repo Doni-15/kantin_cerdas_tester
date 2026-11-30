@@ -28,7 +28,10 @@ class CartPage extends StatefulWidget {
     this.onRecoverCheckout,
     this.isLoading = false,
     this.isMutating = false,
+    this.hasPendingSync = false,
+    this.isOpeningCheckout = false,
     this.errorMessage,
+    this.syncReviewMessage,
   });
 
   final CustomerCartDto cart;
@@ -42,7 +45,10 @@ class CartPage extends StatefulWidget {
   final VoidCallback? onRecoverCheckout;
   final bool isLoading;
   final bool isMutating;
+  final bool hasPendingSync;
+  final bool isOpeningCheckout;
   final String? errorMessage;
+  final String? syncReviewMessage;
 
   @override
   State<CartPage> createState() => _CartPageState();
@@ -50,6 +56,7 @@ class CartPage extends StatefulWidget {
 
 class _CartPageState extends State<CartPage> {
   late final TextEditingController _generalNoteController;
+  bool _isEditingNote = false;
 
   @override
   void initState() {
@@ -76,37 +83,20 @@ class _CartPageState extends State<CartPage> {
   }
 
   Future<void> _editItemNote(CustomerCartItemDto item) async {
-    final controller = TextEditingController(text: item.itemNote ?? '');
-    final result = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text('Catatan untuk ${item.menuName}'),
-          content: KcFormField(
-            label: 'Catatan item',
-            controller: controller,
-            hintText: 'Contoh: sambal dipisah',
-            maxLines: 3,
-            minLines: 2,
-            maxLength: 300,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(controller.text.trim()),
-              child: const Text('Simpan'),
-            ),
-          ],
-        );
-      },
-    );
-    controller.dispose();
-    if (result != null) {
+    if (_isEditingNote || widget.isMutating) return;
+    _isEditingNote = true;
+    try {
+      final result = await showDialog<String>(
+        context: context,
+        builder: (_) => _CartItemNoteDialog(
+          menuName: item.menuName,
+          initialNote: item.itemNote ?? '',
+        ),
+      );
+      if (!mounted || result == null) return;
       widget.onUpdateItemNote(item.id, result.isEmpty ? null : result);
+    } finally {
+      _isEditingNote = false;
     }
   }
 
@@ -116,6 +106,10 @@ class _CartPageState extends State<CartPage> {
     final colors = theme.colorScheme;
     final textTheme = theme.textTheme;
     final cart = widget.cart;
+    final canProceed =
+        widget.syncReviewMessage == null &&
+        (cart.canCheckout ||
+            (widget.hasPendingSync && cart.primaryBlockerMessage == null));
 
     return Scaffold(
       backgroundColor: colors.surface,
@@ -133,9 +127,16 @@ class _CartPageState extends State<CartPage> {
               totalLabel: 'Subtotal (Bayar Tunai)',
               totalAmount: cart.subtotal,
               actionLabel: 'Lanjut ke Checkout',
-              blockerMessage: cart.primaryBlockerMessage,
-              isLoading: widget.isMutating,
-              isDisabled: !cart.canCheckout,
+              loadingLabel: widget.isOpeningCheckout
+                  ? 'Menyinkronkan...'
+                  : 'Memproses...',
+              blockerMessage:
+                  widget.syncReviewMessage ?? cart.primaryBlockerMessage,
+              isLoading: widget.isMutating || widget.isOpeningCheckout,
+              isDisabled:
+                  !canProceed ||
+                  widget.isLoading ||
+                  widget.errorMessage != null,
               onAction: widget.onProceedCheckout,
             ),
       body: SafeArea(
@@ -152,6 +153,15 @@ class _CartPageState extends State<CartPage> {
   }) {
     if (widget.isLoading && cart.isEmpty) {
       return const KcLoadingState(message: 'Memuat keranjang...');
+    }
+    if (cart.isEmpty && widget.syncReviewMessage != null) {
+      return KcEmptyState(
+        icon: Icons.sync_problem_rounded,
+        title: 'Periksa kembali keranjang',
+        description: widget.syncReviewMessage,
+        actionLabel: 'Muat Ulang Keranjang',
+        onAction: widget.onRetry,
+      );
     }
     if (cart.isEmpty && widget.errorMessage != null) {
       return KcEmptyState(
@@ -224,6 +234,17 @@ class _CartPageState extends State<CartPage> {
                   ),
                 ],
               ),
+            ),
+
+          if ((widget.syncReviewMessage != null ||
+                  widget.errorMessage != null) &&
+              widget.onRetry != null)
+            OutlinedButton.icon(
+              onPressed: widget.isLoading || widget.isMutating
+                  ? null
+                  : widget.onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Muat Ulang Keranjang'),
             ),
 
           if (widget.errorMessage != null &&
@@ -496,6 +517,60 @@ class _CartItemRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _CartItemNoteDialog extends StatefulWidget {
+  const _CartItemNoteDialog({
+    required this.menuName,
+    required this.initialNote,
+  });
+
+  final String menuName;
+  final String initialNote;
+
+  @override
+  State<_CartItemNoteDialog> createState() => _CartItemNoteDialogState();
+}
+
+class _CartItemNoteDialogState extends State<_CartItemNoteDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialNote);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Catatan untuk ${widget.menuName}'),
+      content: KcFormField(
+        label: 'Catatan item',
+        controller: _controller,
+        hintText: 'Contoh: sambal dipisah',
+        maxLines: 3,
+        minLines: 2,
+        maxLength: 300,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('Simpan'),
+        ),
+      ],
     );
   }
 }

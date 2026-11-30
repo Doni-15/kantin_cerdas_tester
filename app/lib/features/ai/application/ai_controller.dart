@@ -20,13 +20,23 @@ String? _readAccountId(Ref ref) => ref.read(authControllerProvider).account?.id;
 /// atau checkout otomatis (`AI-005`).
 class AiAssistantController extends Notifier<AiAssistantState> {
   int _seq = 0;
+  int _statusReqSeq = 0;
+  int _quotaSeq = 0;
+  int _historyGen = 0;
+  bool _isClearing = false;
   DateTime? _statusLoadedAt;
   String? _hydratedAccountId;
+  String? _hydratingAccountId;
 
   @override
   AiAssistantState build() {
+    _statusReqSeq = 0;
+    _quotaSeq = 0;
+    _historyGen = 0;
+    _isClearing = false;
     _statusLoadedAt = null;
     _hydratedAccountId = null;
+    _hydratingAccountId = null;
     return const AiAssistantState();
   }
 
@@ -47,21 +57,30 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     final cleanId = accountId.trim();
     if (cleanId.isEmpty ||
         _epoch.isTerminating ||
-        _hydratedAccountId == cleanId) {
+        _hydratedAccountId == cleanId ||
+        _hydratingAccountId == cleanId) {
       return;
     }
     final capturedEpoch = _epoch.current;
-    final stored = await _storage.readMessages(
-      envOrigin: _envOrigin,
-      accountId: cleanId,
-    );
-    if (!_isEpochActive(capturedEpoch)) return;
-    final currentAccountId = _readAccountId(ref);
-    if (currentAccountId != null && currentAccountId != cleanId) return;
-    _hydratedAccountId = cleanId;
-    if (state.messages.isEmpty && stored.isNotEmpty) {
-      if (stored.length > _seq) _seq = stored.length;
-      state = state.copyWith(messages: stored);
+    final capturedGen = _historyGen;
+    _hydratingAccountId = cleanId;
+    try {
+      final stored = await _storage.readMessages(
+        envOrigin: _envOrigin,
+        accountId: cleanId,
+      );
+      if (!_isEpochActive(capturedEpoch) || capturedGen != _historyGen) return;
+      final currentAccountId = _readAccountId(ref);
+      if (currentAccountId != null && currentAccountId != cleanId) return;
+      _hydratedAccountId = cleanId;
+      if (state.messages.isEmpty && stored.isNotEmpty) {
+        if (stored.length > _seq) _seq = stored.length;
+        state = state.copyWith(messages: stored);
+      }
+    } finally {
+      if (_hydratingAccountId == cleanId) {
+        _hydratingAccountId = null;
+      }
     }
   }
 
@@ -70,6 +89,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     Duration staleAfter = const Duration(seconds: 60),
     String? bearerToken,
   }) async {
+    if (state.isLoadingStatus) return;
     final loadedAt = _statusLoadedAt;
     if (loadedAt != null &&
         state.statusSnapshot != null &&
@@ -86,25 +106,29 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
     final capturedEpoch = _epoch.current;
+    final reqId = ++_statusReqSeq;
+    final capturedQuotaSeq = _quotaSeq;
     state = state.copyWith(isLoadingStatus: true, errorMessage: null);
     try {
       final status = await _repo.getStatus(bearerToken: token);
-      if (!_isEpochActive(capturedEpoch)) return;
+      if (!_isEpochActive(capturedEpoch) || reqId != _statusReqSeq) return;
       _statusLoadedAt = DateTime.now();
       state = state.copyWith(
         statusSnapshot: status,
-        verifiedQuota: status.quota ?? state.verifiedQuota,
+        verifiedQuota: _quotaSeq == capturedQuotaSeq
+            ? (status.quota ?? state.verifiedQuota)
+            : state.verifiedQuota,
         isLoadingStatus: false,
       );
     } on KcApiException catch (error) {
-      if (!_isEpochActive(capturedEpoch)) return;
+      if (!_isEpochActive(capturedEpoch) || reqId != _statusReqSeq) return;
       // Jangan pernah mengarang kuota ketika fetch gagal.
       state = state.copyWith(
         isLoadingStatus: false,
         errorMessage: error.safeUserMessage,
       );
     } catch (_) {
-      if (!_isEpochActive(capturedEpoch)) return;
+      if (!_isEpochActive(capturedEpoch) || reqId != _statusReqSeq) return;
       state = state.copyWith(
         isLoadingStatus: false,
         errorMessage: 'Gagal memuat status Food Assistant.',
@@ -114,11 +138,18 @@ class AiAssistantController extends Notifier<AiAssistantState> {
 
   /// Menghapus seluruh riwayat percakapan lokal untuk akun aktif.
   Future<void> clearHistory({String? accountId}) async {
+    if (_isClearing || state.isSending || _epoch.isTerminating) return;
+    _isClearing = true;
+    _historyGen++;
     final targetId = (accountId ?? _readAccountId(ref) ?? _hydratedAccountId)
         ?.trim();
     state = state.copyWith(messages: const [], errorMessage: null);
-    if (targetId != null && targetId.isNotEmpty) {
-      await _storage.clearAccount(envOrigin: _envOrigin, accountId: targetId);
+    try {
+      if (targetId != null && targetId.isNotEmpty) {
+        await _storage.clearAccount(envOrigin: _envOrigin, accountId: targetId);
+      }
+    } finally {
+      _isClearing = false;
     }
   }
 
@@ -197,6 +228,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
               nextMessages.length - SecureKcAiChatStorage.maxMessages,
             )
           : nextMessages;
+      if (result.quota != null) _quotaSeq++;
       state = state.copyWith(
         isSending: false,
         verifiedQuota: result.quota ?? state.verifiedQuota,
@@ -279,6 +311,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
               nextMessages.length - SecureKcAiChatStorage.maxMessages,
             )
           : nextMessages;
+      if (rec.quota != null) _quotaSeq++;
       state = state.copyWith(
         isSending: false,
         verifiedQuota: rec.quota ?? state.verifiedQuota,

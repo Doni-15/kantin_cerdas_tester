@@ -150,6 +150,7 @@ class _NoopNotificationsRepository implements NotificationsRepository {
   Future<PushDeviceRevocationDto> revokeDevice({
     required String bearerToken,
     required String deviceId,
+    String? bindingId,
   }) async {
     return PushDeviceRevocationDto(
       deviceId: deviceId,

@@ -16,3 +16,10 @@ enum AuthFailure implements Exception {
   rateLimited,
   unavailable,
 }
+
+/// Carries an optional user-safe deactivation reason for [AuthFailure.inactiveAccount].
+class InactiveAccountAuthException implements Exception {
+  const InactiveAccountAuthException({this.reason});
+
+  final String? reason;
+}

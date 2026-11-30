@@ -57,7 +57,6 @@ class AdminStallsPage extends StatelessWidget {
                 KcSearchField(
                   hintText: 'Cari kantin atau pemilik...',
                   onChanged: onQueryChanged,
-                  onCleared: () => onQueryChanged(''),
                 ),
               ],
             ),

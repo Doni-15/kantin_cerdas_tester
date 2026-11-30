@@ -60,7 +60,6 @@ class AdminUsersPage extends StatelessWidget {
                 KcSearchField(
                   hintText: 'Cari nama atau email...',
                   onChanged: onQueryChanged,
-                  onCleared: () => onQueryChanged(''),
                 ),
               ],
             ),

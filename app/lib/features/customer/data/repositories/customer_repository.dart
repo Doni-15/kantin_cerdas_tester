@@ -43,7 +43,10 @@ abstract interface class CustomerRepository {
     required String menuId,
   });
 
-  Future<CustomerCartDto> getCart({required String bearerToken});
+  Future<CustomerCartDto> getCart({
+    required String bearerToken,
+    bool fresh = false,
+  });
 
   Future<CustomerCartDto> addCartItem({
     required String bearerToken,
@@ -245,12 +248,15 @@ class HttpCustomerRepository implements CustomerRepository {
   }
 
   @override
-  Future<CustomerCartDto> getCart({required String bearerToken}) async {
+  Future<CustomerCartDto> getCart({
+    required String bearerToken,
+    bool fresh = false,
+  }) async {
     final data = _requireMap(
       await _client.getJson(
         '/customer/cart',
         bearerToken: bearerToken,
-        deduplicate: true,
+        deduplicate: !fresh,
       ),
     );
     return CustomerCartDto.fromJson(data);

@@ -43,7 +43,10 @@ class AdminUserDetailPage extends StatelessWidget {
       hintText: 'Contoh: Pelanggaran tata tertib kantin',
       confirmLabel: 'Nonaktifkan Akun',
     );
-    if (reason != null && reason.trim().isNotEmpty) {
+    if (reason != null &&
+        reason.trim().isNotEmpty &&
+        context.mounted &&
+        !isMutating) {
       onDeactivate(reason.trim());
     }
   }
@@ -57,7 +60,7 @@ class AdminUserDetailPage extends StatelessWidget {
       confirmLabel: 'Aktifkan Kembali',
       cancelLabel: 'Batal',
     );
-    if (confirmed == true) {
+    if (confirmed == true && context.mounted && !isMutating) {
       onReactivate();
     }
   }

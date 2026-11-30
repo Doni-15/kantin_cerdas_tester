@@ -1,91 +1,49 @@
 import 'package:kantin_cerdas_backend/src/modules/notifications/domain/notification_models.dart';
 
-/// Minimal, non-sensitive FCM HTTP v1 payload for one of the 7 ORDER-017A events.
-/// Never includes email, phone, address, item prices, totals, or auth tokens.
+/// Data-only FCM HTTP v1 payload for the seven ORDER-017A events.
 class FcmMessagePayload {
-  const FcmMessagePayload({
-    required this.token,
-    required this.title,
-    required this.body,
-    required this.data,
-  });
+  const FcmMessagePayload._({required this.token, required this.data});
+
+  static const deliveryTtl = Duration(minutes: 2);
+  static final _uuid = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
 
   final String token;
-  final String title;
-  final String body;
   final Map<String, String> data;
 
-  static FcmMessagePayload? tryBuild(PendingPushDelivery delivery) {
+  static FcmMessagePayload? tryBuild(
+    PendingPushDelivery delivery, {
+    DateTime? now,
+  }) {
     final eventType = PushEventType.tryParse(delivery.eventType);
     final recipientRole = PushRecipientRole.tryParse(delivery.recipientRole);
+    final bindingId = delivery.bindingId;
     if (eventType == null ||
         recipientRole == null ||
-        eventType.expectedRecipientRole != recipientRole) {
+        eventType.expectedRecipientRole != recipientRole ||
+        bindingId == null ||
+        !_uuid.hasMatch(bindingId)) {
       return null;
     }
 
-    final safeOrderNumber = delivery.orderNumber.trim();
-    final orderLabel = safeOrderNumber.isEmpty
-        ? 'Pesanan'
-        : 'Pesanan #$safeOrderNumber';
-    final (title, body) = switch (eventType) {
-      PushEventType.orderCreated => (
-        'Pesanan baru masuk',
-        '$orderLabel menunggu konfirmasi kantin.',
-      ),
-      PushEventType.orderCancelled => (
-        'Pesanan dibatalkan',
-        '$orderLabel dibatalkan oleh pelanggan.',
-      ),
-      PushEventType.orderAccepted => (
-        'Pesanan diterima',
-        '$orderLabel sedang diproses oleh kantin.',
-      ),
-      PushEventType.orderRejected => (
-        'Pesanan ditolak',
-        '$orderLabel ditolak oleh kantin. Buka aplikasi untuk melihat detail.',
-      ),
-      PushEventType.orderReady => (
-        'Pesanan siap diambil',
-        '$orderLabel siap diambil di kantin. Tunjukkan kode pengambilan.',
-      ),
-      PushEventType.orderFailedFulfill => (
-        'Pesanan gagal dipenuhi',
-        '$orderLabel tidak dapat dipenuhi oleh kantin. Buka aplikasi untuk detail.',
-      ),
-      PushEventType.orderNotPickedUp => (
-        'Pesanan ditandai tidak diambil',
-        '$orderLabel berakhir dengan status tidak diambil.',
-      ),
-    };
-
-    return FcmMessagePayload(
+    final expiresAt = (now ?? DateTime.now()).toUtc().add(deliveryTtl);
+    return FcmMessagePayload._(
       token: delivery.fcmToken,
-      title: title,
-      body: body,
-      data: {
+      data: Map.unmodifiable({
+        'binding_id': bindingId,
         'event_id': delivery.notificationEventId,
         'event_type': eventType.wireValue,
         'order_id': delivery.orderId,
-        'order_number': safeOrderNumber,
         'recipient_role': recipientRole.wireValue,
-      },
+        'expires_at': expiresAt.toIso8601String(),
+      }),
     );
   }
 
-  /// FCM HTTP v1 `messages:send` JSON envelope.
   Map<String, Object?> toFcmV1RequestBody() => {
     'message': {
       'token': token,
-      'notification': {'title': title, 'body': body},
       'data': data,
-      'android': {
-        'priority': 'HIGH',
-        'notification': {
-          'channel_id': 'kantin_order_updates',
-          'click_action': 'FLUTTER_NOTIFICATION_CLICK',
-        },
-      },
+      'android': {'priority': 'HIGH', 'ttl': '${deliveryTtl.inSeconds}s'},
     },
   };
 }
@@ -108,34 +66,6 @@ class DisabledFcmTransport implements FcmTransport {
   @override
   Future<FcmSendResult> send(FcmMessagePayload payload) async =>
       const FcmSendResult.skipped('FCM_DISABLED');
-
-  @override
-  void close() {}
-}
-
-typedef FakeFcmHandler = FcmSendResult Function(FcmMessagePayload payload);
-
-/// Deterministic fake transport for local tests & local QA without Firebase credentials.
-class FakeFcmTransport implements FcmTransport {
-  FakeFcmTransport({this._onSend});
-
-  final FakeFcmHandler? _onSend;
-  final List<FcmMessagePayload> sentPayloads = <FcmMessagePayload>[];
-  var _counter = 0;
-
-  @override
-  bool get isLiveEnabled => true;
-
-  @override
-  Future<FcmSendResult> send(FcmMessagePayload payload) async {
-    sentPayloads.add(payload);
-    final custom = _onSend;
-    if (custom != null) {
-      return custom(payload);
-    }
-    _counter++;
-    return FcmSendResult.sent('projects/local-fake/messages/$_counter');
-  }
 
   @override
   void close() {}

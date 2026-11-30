@@ -52,6 +52,7 @@ class _NoopNotificationsRepository implements NotificationsRepository {
   Future<PushDeviceRevocationDto> revokeDevice({
     required String bearerToken,
     required String deviceId,
+    String? bindingId,
   }) async {
     revokeCalls++;
     return PushDeviceRevocationDto(
@@ -215,7 +216,6 @@ void main() {
         );
         await ctrl.startForSession(
           session: _customerSession('cust-1', 'bearer-live-1'),
-          deviceId: 'dev-1',
           onAuthoritativeRefresh: (_) async {},
         );
 
@@ -392,7 +392,6 @@ void main() {
         );
         final startFuture = ctrl.startForSession(
           session: _customerSession('cust-race', 'tok-race'),
-          deviceId: 'dev-race',
           onAuthoritativeRefresh: (_) async {},
         );
         await Future<void>.delayed(Duration.zero);
@@ -433,7 +432,6 @@ void main() {
             .read(realtimeOrderSyncControllerProvider.notifier)
             .startForSession(
               session: _customerSession('u-rev', 'tok-rev'),
-              deviceId: 'dev-rev',
               onAuthoritativeRefresh: (_) async {},
               onSessionRevoked: (_) => revokedCalled++,
             );

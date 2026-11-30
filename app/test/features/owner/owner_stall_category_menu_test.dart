@@ -1,6 +1,13 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:kantin_cerdas/core/network/kc_http_client.dart';
+import 'package:kantin_cerdas/features/owner/application/owner_controllers.dart';
 import 'package:kantin_cerdas/features/owner/application/owner_state.dart';
 import 'package:kantin_cerdas/features/owner/presentation/pages/owner_categories_page.dart';
 import 'package:kantin_cerdas/features/owner/presentation/pages/owner_home_page.dart';
@@ -9,6 +16,25 @@ import 'package:kantin_cerdas/features/owner/presentation/pages/owner_menu_list_
 import 'package:kantin_cerdas/features/owner/presentation/pages/owner_stall_profile_page.dart';
 import 'package:kantin_cerdas/features/owner/presentation/widgets/owner_bottom_nav.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
+
+class _OwnerScriptedTransport implements KcHttpTransport {
+  _OwnerScriptedTransport(this._handler);
+
+  final Future<KcHttpResponse> Function(String method, Uri uri, Uint8List? body)
+  _handler;
+
+  @override
+  Future<KcHttpResponse> send({
+    required String method,
+    required Uri uri,
+    required Map<String, String> headers,
+    Uint8List? body,
+    required Duration timeout,
+  }) => _handler(method, uri, body);
+
+  @override
+  void close() {}
+}
 
 Widget _wrap(Widget child) => MaterialApp(theme: KcTheme.light, home: child);
 
@@ -336,6 +362,119 @@ void main() {
         await tester.tap(find.widgetWithText(FilledButton, 'Hapus'));
         await tester.pumpAndSettle();
         expect(deletedId, 'cat-empty');
+      },
+    );
+
+    testWidgets(
+      'error state kategori tidak menampilkan 0 kategori palsu dan menyediakan tombol Coba Lagi',
+      (tester) async {
+        var retried = false;
+        await tester.pumpWidget(
+          _wrap(
+            OwnerCategoriesPage(
+              categoriesState: const OwnerCategoriesState(
+                items: [],
+                errorMessage: 'Koneksi gagal',
+              ),
+              onRetry: () => retried = true,
+              onCreateCategory: (_) async => true,
+              onRenameCategory: (_, _) async => true,
+              onDeleteCategory: (_) async => true,
+            ),
+          ),
+        );
+
+        expect(find.text('Gagal memuat kategori'), findsOneWidget);
+        expect(find.text('Koneksi gagal'), findsOneWidget);
+        expect(find.text('0 kategori'), findsNothing);
+        expect(find.text('Belum ada kategori'), findsNothing);
+
+        await tester.tap(find.text('Coba Lagi'));
+        await tester.pumpAndSettle();
+        expect(retried, isTrue);
+      },
+    );
+
+    test(
+      'OwnerCategoriesController.createCategory mengabaikan double-submit saat request in-flight',
+      () async {
+        var createCalls = 0;
+        final gate = Completer<KcHttpResponse>();
+
+        final transport = _OwnerScriptedTransport((method, uri, body) async {
+          if (method == 'POST' && uri.path.endsWith('/owner/categories')) {
+            createCalls++;
+            return gate.future;
+          }
+          if (method == 'GET' && uri.path.endsWith('/owner/categories')) {
+            return KcHttpResponse(
+              statusCode: 200,
+              headers: const {'content-type': 'application/json'},
+              bodyBytes: Uint8List.fromList(
+                utf8.encode(
+                  jsonEncode({
+                    'success': true,
+                    'data': {
+                      'items': [
+                        {
+                          'id': 'cat-new',
+                          'stall_id': 'stall-1',
+                          'name': 'Minuman',
+                          'active_menu_count': 0,
+                          'archived_menu_count': 0,
+                          'total_menu_count': 0,
+                          'can_delete': true,
+                        },
+                      ],
+                    },
+                  }),
+                ),
+              ),
+            );
+          }
+          throw StateError('Unexpected $method $uri');
+        });
+
+        final container = ProviderContainer(
+          overrides: [kcHttpTransportProvider.overrideWithValue(transport)],
+        );
+        addTearDown(container.dispose);
+
+        final ctrl = container.read(ownerCategoriesControllerProvider.notifier);
+        final first = ctrl.createCategory('Minuman', bearerToken: 'tok');
+        final second = await ctrl.createCategory('Minuman', bearerToken: 'tok');
+
+        expect(second, isFalse);
+        expect(createCalls, 1);
+
+        gate.complete(
+          KcHttpResponse(
+            statusCode: 201,
+            headers: const {'content-type': 'application/json'},
+            bodyBytes: Uint8List.fromList(
+              utf8.encode(
+                jsonEncode({
+                  'success': true,
+                  'data': {
+                    'id': 'cat-new',
+                    'stall_id': 'stall-1',
+                    'name': 'Minuman',
+                    'active_menu_count': 0,
+                    'archived_menu_count': 0,
+                    'total_menu_count': 0,
+                    'can_delete': true,
+                  },
+                }),
+              ),
+            ),
+          ),
+        );
+
+        expect(await first, isTrue);
+        expect(
+          container.read(ownerCategoriesControllerProvider).items.single.name,
+          'Minuman',
+        );
       },
     );
   });

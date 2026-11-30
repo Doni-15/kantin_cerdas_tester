@@ -42,6 +42,7 @@ void registerPushDeviceRoutes(
       deviceId: deviceId,
       fcmToken: fcmToken,
       platform: platform,
+      sessionId: actor.verifiedSessionId,
     );
     return ApiResponse.success(
       data: registered.toJson(),
@@ -66,11 +67,20 @@ void registerPushDeviceRoutes(
         ?.trim()
         .toLowerCase();
     final rotateTopics = rotateParam != 'false' && rotateParam != '0';
+    final bindingId = request.url.queryParameters['binding_id']?.trim();
+    if (bindingId != null && !_uuid.hasMatch(bindingId)) {
+      throw const NotificationFailure(
+        NotificationFailureCode.invalidInput,
+        'ID registrasi notifikasi tidak valid.',
+      );
+    }
 
     final revoked = await context.service.revokeDevice(
       userId: actor.id,
       deviceId: cleanId,
       rotateTopics: rotateTopics,
+      sessionId: actor.verifiedSessionId,
+      bindingId: bindingId,
     );
     return ApiResponse.success(
       data: {
@@ -82,3 +92,5 @@ void registerPushDeviceRoutes(
     );
   });
 }
+
+final _uuid = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');

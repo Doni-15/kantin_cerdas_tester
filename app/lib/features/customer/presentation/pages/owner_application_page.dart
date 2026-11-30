@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
 import 'package:kantin_cerdas/features/customer/application/customer_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
@@ -19,6 +20,7 @@ class OwnerApplicationPage extends StatefulWidget {
     required this.applicationState,
     required this.onSubmit,
     this.onEnterOwnerArea,
+    this.onRetry,
   });
 
   final AuthAccountDto account;
@@ -30,6 +32,7 @@ class OwnerApplicationPage extends StatefulWidget {
   })
   onSubmit;
   final VoidCallback? onEnterOwnerArea;
+  final VoidCallback? onRetry;
 
   @override
   State<OwnerApplicationPage> createState() => _OwnerApplicationPageState();
@@ -78,6 +81,16 @@ class _OwnerApplicationPageState extends State<OwnerApplicationPage> {
         top: false,
         child: appState.isLoading && appState.data == null
             ? const KcLoadingState(message: 'Memuat status pengajuan...')
+            : appState.data == null &&
+                  appState.errorMessage != null &&
+                  appState.errorMessage!.trim().isNotEmpty
+            ? KcEmptyState(
+                icon: Icons.cloud_off_outlined,
+                title: 'Gagal memuat status pengajuan',
+                description: appState.errorMessage!.trim(),
+                actionLabel: widget.onRetry != null ? 'Coba Lagi' : null,
+                onAction: widget.onRetry,
+              )
             : SingleChildScrollView(
                 padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
                 child: Column(

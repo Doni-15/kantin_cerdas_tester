@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:kantin_cerdas/features/owner/application/owner_state.dart';
+import 'package:kantin_cerdas/features/owner/presentation/widgets/owner_optional_photo_field.dart';
 import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
@@ -23,6 +24,12 @@ class OwnerMenuFormPage extends StatefulWidget {
     this.onRestore,
     this.isSaving = false,
     this.errorMessage,
+    this.onPickPhoto,
+    this.photoProvider,
+    this.hasPendingPhoto = false,
+    this.isPickingPhoto = false,
+    this.onDiscardPhoto,
+    this.photoError,
   });
 
   final List<OwnerCategoryDto> categories;
@@ -39,6 +46,12 @@ class OwnerMenuFormPage extends StatefulWidget {
   final VoidCallback? onRestore;
   final bool isSaving;
   final String? errorMessage;
+  final VoidCallback? onPickPhoto;
+  final ImageProvider<Object>? photoProvider;
+  final bool hasPendingPhoto;
+  final bool isPickingPhoto;
+  final VoidCallback? onDiscardPhoto;
+  final String? photoError;
 
   @override
   State<OwnerMenuFormPage> createState() => _OwnerMenuFormPageState();
@@ -51,8 +64,10 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
   late final TextEditingController _descriptionController;
   String? _selectedCategoryId;
   late bool _isAvailable;
+  bool _saveInFlight = false;
 
   bool get _isArchived => widget.existingMenu?.isArchived == true;
+  bool get _isBusy => widget.isSaving || widget.isPickingPhoto || _saveInFlight;
 
   @override
   void initState() {
@@ -72,6 +87,14 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
   }
 
   @override
+  void didUpdateWidget(covariant OwnerMenuFormPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_selectedCategoryId == null && widget.categories.isNotEmpty) {
+      _selectedCategoryId = widget.categories.first.id;
+    }
+  }
+
+  @override
   void dispose() {
     _nameController.dispose();
     _priceController.dispose();
@@ -80,18 +103,33 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
   }
 
   Future<void> _handleSave() async {
-    if (widget.isSaving || _isArchived) return;
+    if (_isBusy || _isArchived) {
+      return;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final categoryId = _selectedCategoryId;
     if (categoryId == null || categoryId.isEmpty) return;
-    final price = int.tryParse(_priceController.text.trim()) ?? 0;
-    await widget.onSave(
-      name: _nameController.text.trim(),
-      categoryId: categoryId,
-      price: price,
-      isAvailable: _isAvailable,
-      description: _descriptionController.text.trim(),
-    );
+    setState(() => _saveInFlight = true);
+    try {
+      if (widget.hasPendingPhoto) {
+        final confirmed = await OwnerOptionalPhotoField.confirmSave(
+          context,
+          subject: 'menu',
+          replacesExisting: widget.existingMenu?.hasPhoto == true,
+        );
+        if (!confirmed || !mounted || widget.isSaving) return;
+      }
+      final price = int.tryParse(_priceController.text.trim()) ?? 0;
+      await widget.onSave(
+        name: _nameController.text.trim(),
+        categoryId: categoryId,
+        price: price,
+        isAvailable: _isAvailable,
+        description: _descriptionController.text.trim(),
+      );
+    } finally {
+      if (mounted) setState(() => _saveInFlight = false);
+    }
   }
 
   Future<void> _confirmArchive() async {
@@ -105,7 +143,7 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
       cancelLabel: 'Batal',
       isDestructive: true,
     );
-    if (confirmed == true) {
+    if (confirmed == true && mounted && !widget.isSaving) {
       widget.onArchive?.call();
     }
   }
@@ -119,7 +157,7 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
       confirmLabel: 'Pulihkan',
       cancelLabel: 'Batal',
     );
-    if (confirmed == true) {
+    if (confirmed == true && mounted && !widget.isSaving) {
       widget.onRestore?.call();
     }
   }
@@ -137,18 +175,21 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
         ? 'Tambah Menu'
         : 'Edit Menu';
 
-    return Scaffold(
-      backgroundColor: colors.surface,
-      appBar: AppBar(title: Text(title)),
-      body: SafeArea(
-        top: false,
-        child: _isArchived && existing != null
-            ? _buildArchivedView(
-                menu: existing,
-                colors: colors,
-                textTheme: textTheme,
-              )
-            : _buildForm(colors: colors, textTheme: textTheme),
+    return PopScope(
+      canPop: !_isBusy,
+      child: Scaffold(
+        backgroundColor: colors.surface,
+        appBar: AppBar(title: Text(title), automaticallyImplyLeading: !_isBusy),
+        body: SafeArea(
+          top: false,
+          child: _isArchived && existing != null
+              ? _buildArchivedView(
+                  menu: existing,
+                  colors: colors,
+                  textTheme: textTheme,
+                )
+              : _buildForm(colors: colors, textTheme: textTheme),
+        ),
       ),
     );
   }
@@ -163,6 +204,14 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (menu.hasPhoto) ...[
+            OwnerOptionalPhotoField(
+              subject: 'menu',
+              fallbackIcon: Icons.restaurant_menu_outlined,
+              photo: widget.photoProvider,
+            ),
+            const SizedBox(height: KcSpacing.md),
+          ],
           Card(
             child: Padding(
               padding: const EdgeInsets.all(KcSpacing.md),
@@ -213,12 +262,26 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.onPickPhoto != null || widget.photoProvider != null) ...[
+              OwnerOptionalPhotoField(
+                subject: 'menu',
+                fallbackIcon: Icons.restaurant_menu_outlined,
+                photo: widget.photoProvider,
+                onPick: widget.onPickPhoto,
+                onDiscard: widget.onDiscardPhoto,
+                hasPendingPhoto: widget.hasPendingPhoto,
+                isPicking: widget.isPickingPhoto,
+                isSaving: widget.isSaving || _saveInFlight,
+                errorMessage: widget.photoError,
+              ),
+              const SizedBox(height: KcSpacing.md),
+            ],
             KcFormField(
               label: 'Nama Menu *',
               controller: _nameController,
               hintText: 'Contoh: Nasi Goreng Ayam',
               maxLength: 120,
-              enabled: !widget.isSaving,
+              enabled: !_isBusy,
               validator: (v) =>
                   (v ?? '').trim().isEmpty ? 'Nama Menu wajib diisi.' : null,
             ),
@@ -229,12 +292,15 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
             ),
             const SizedBox(height: KcSpacing.xs),
             DropdownButtonFormField<String>(
-              initialValue: _selectedCategoryId,
+              initialValue:
+                  widget.categories.any((c) => c.id == _selectedCategoryId)
+                  ? _selectedCategoryId
+                  : null,
               items: [
                 for (final c in widget.categories)
                   DropdownMenuItem(value: c.id, child: Text(c.name)),
               ],
-              onChanged: widget.isSaving
+              onChanged: _isBusy || widget.categories.isEmpty
                   ? null
                   : (value) => setState(() => _selectedCategoryId = value),
               validator: (v) =>
@@ -247,7 +313,7 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
               hintText: 'Contoh: 15000',
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              enabled: !widget.isSaving,
+              enabled: !_isBusy,
               validator: (v) {
                 final price = int.tryParse((v ?? '').trim());
                 if (price == null || price < 1) {
@@ -264,7 +330,7 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
               maxLines: 3,
               minLines: 2,
               maxLength: 2000,
-              enabled: !widget.isSaving,
+              enabled: !_isBusy,
             ),
             const SizedBox(height: KcSpacing.sm),
             SwitchListTile(
@@ -272,7 +338,7 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
               title: const Text('Menu Tersedia'),
               subtitle: Text(_isAvailable ? 'Tersedia untuk dipesan' : 'Habis'),
               value: _isAvailable,
-              onChanged: widget.isSaving
+              onChanged: _isBusy
                   ? null
                   : (v) => setState(() => _isAvailable = v),
             ),
@@ -298,7 +364,7 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
               label: 'Simpan',
               loadingLabel: 'Menyimpan...',
               isLoading: widget.isSaving,
-              onPressed: _handleSave,
+              onPressed: _isBusy ? null : _handleSave,
             ),
             if (widget.existingMenu != null && widget.onArchive != null) ...[
               const SizedBox(height: KcSpacing.sm),
@@ -307,7 +373,7 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
                   minHeight: KcSizes.minimumTouchTarget,
                 ),
                 child: OutlinedButton(
-                  onPressed: widget.isSaving ? null : _confirmArchive,
+                  onPressed: _isBusy ? null : _confirmArchive,
                   child: const Text('Arsipkan Menu'),
                 ),
               ),

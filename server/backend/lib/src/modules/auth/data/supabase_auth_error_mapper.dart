@@ -37,7 +37,6 @@ const _rejectedProviderCodes = {
   'session_not_found',
   'session_expired',
   'user_not_found',
-  'user_banned',
   'validation_failed',
 };
 
@@ -83,7 +82,7 @@ Future<T> invokeSupabaseAuth<T>(
     }
     if (status != null && status >= 500) throw AuthFailure.unavailable;
     if (code == 'email_not_confirmed') throw AuthFailure.emailNotVerified;
-    if (code == 'user_banned' && rejected != AuthFailure.invalidCredentials) {
+    if (code == 'user_banned') {
       throw AuthFailure.inactiveAccount;
     }
     if (code == 'weak_password') throw AuthFailure.weakPassword;

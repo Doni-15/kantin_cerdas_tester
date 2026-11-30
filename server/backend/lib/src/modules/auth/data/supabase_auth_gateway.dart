@@ -88,12 +88,21 @@ class SupabaseAuthGateway implements AuthGateway {
   );
 
   @override
-  Future<AuthSession> login(String email, String password) => _invoke(
-    () async => _session(
-      await _source.signInWithPassword(email: email, password: password),
-    ),
-    rejected: AuthFailure.invalidCredentials,
-  );
+  Future<AuthSession> login(String email, String password) async {
+    try {
+      return await _invoke(
+        () async => _session(
+          await _source.signInWithPassword(email: email, password: password),
+        ),
+        rejected: AuthFailure.invalidCredentials,
+      );
+    } on AuthFailure catch (failure) {
+      if (failure != AuthFailure.inactiveAccount) rethrow;
+      final reason = await _lookupDeactivationReason(email: email);
+      if (reason == null) rethrow;
+      throw InactiveAccountAuthException(reason: reason);
+    }
+  }
 
   @override
   Future<AuthSession> loginWithGoogle({
@@ -125,14 +134,23 @@ class SupabaseAuthGateway implements AuthGateway {
   Future<AuthSession> _googleSession(
     AuthResponse response, {
     required AuthFailure rejected,
-  }) {
+  }) async {
     // Supabase owns identity linking. Accept its principal with a Google
     // identity, including one that already has a verified password method.
     final identities = response.session?.user.identities;
     if (identities?.any((identity) => identity.provider == 'google') != true) {
       throw rejected;
     }
-    return _session(response);
+    try {
+      return await _session(response);
+    } on AuthFailure catch (failure) {
+      if (failure != AuthFailure.inactiveAccount) rethrow;
+      final userId = response.session?.user.id;
+      if (userId == null || userId.isEmpty) rethrow;
+      final reason = await _lookupDeactivationReason(userId: userId);
+      if (reason == null) rethrow;
+      throw InactiveAccountAuthException(reason: reason);
+    }
   }
 
   @override
@@ -149,7 +167,7 @@ class SupabaseAuthGateway implements AuthGateway {
     final user = response.user;
     if (user == null) throw AuthFailure.invalidSession;
     await _checkSession(user.id, claims);
-    return mapSupabaseUserToAccount(user);
+    return mapSupabaseUserToAccount(user, verifiedSessionId: claims.session);
   }, rejected: AuthFailure.invalidSession);
 
   @override
@@ -298,6 +316,32 @@ class SupabaseAuthGateway implements AuthGateway {
       default:
         throw AuthFailure.unavailable;
     }
+  }
+
+  Future<String?> _lookupDeactivationReason({
+    String? email,
+    String? userId,
+  }) async {
+    try {
+      final raw = await _source.authRpc<String?>(
+        'kc_auth_deactivation_reason',
+        {'p_email': ?email, 'p_user_id': ?userId},
+      );
+      return _sanitizeDeactivationReason(raw);
+    } catch (_) {
+      // Degrade gracefully when the RPC is unmigrated or temporarily unavailable.
+      return null;
+    }
+  }
+
+  String? _sanitizeDeactivationReason(String? raw) {
+    if (raw == null) return null;
+    final cleaned = raw
+        .replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (cleaned.isEmpty) return null;
+    return cleaned.length > 500 ? cleaned.substring(0, 500) : cleaned;
   }
 
   Future<T> _invoke<T>(

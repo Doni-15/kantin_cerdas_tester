@@ -625,6 +625,7 @@ FcmMessagePayload _sampleFcmPayload() {
       recipientRole: 'customer',
       eventType: 'order_ready',
       deviceId: 'dev-sec-1',
+      bindingId: 'aaaaaaaa-ffff-4000-8000-000000000925',
       fcmToken: 'fcm_token_synthetic_1234567890',
       attemptCount: 1,
       maxAttempts: 5,

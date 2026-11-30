@@ -79,7 +79,7 @@ class _AdminShellPageState extends ConsumerState<AdminShellPage> {
           usersState: usersState,
           onQueryChanged: (q) => ref
               .read(adminUsersControllerProvider.notifier)
-              .loadUsers(query: q),
+              .setQueryDebounced(q),
           onSelectRoleFilter: (role) => ref
               .read(adminUsersControllerProvider.notifier)
               .loadUsers(roleFilter: role, clearRoleFilter: role == null),
@@ -97,7 +97,7 @@ class _AdminShellPageState extends ConsumerState<AdminShellPage> {
           stallsState: stallsState,
           onQueryChanged: (q) => ref
               .read(adminStallsControllerProvider.notifier)
-              .loadStalls(query: q),
+              .setQueryDebounced(q),
           onOpenStallDetail: widget.onOpenStallDetail,
           onRetry: () =>
               ref.read(adminStallsControllerProvider.notifier).loadStalls(),

@@ -34,7 +34,7 @@ class CustomerOrderDetailPage extends StatelessWidget {
       cancelLabel: 'Kembali',
       isDestructive: true,
     );
-    if (confirmed == true) {
+    if (confirmed == true && context.mounted && !isCancelling) {
       onCancelOrder?.call();
     }
   }

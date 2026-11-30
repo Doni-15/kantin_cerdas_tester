@@ -8,6 +8,8 @@ import 'package:kantin_cerdas/features/owner/presentation/pages/owner_menu_list_
 import 'package:kantin_cerdas/features/owner/presentation/pages/owner_orders_page.dart';
 import 'package:kantin_cerdas/features/owner/presentation/pages/owner_stall_profile_page.dart';
 import 'package:kantin_cerdas/features/owner/presentation/widgets/owner_bottom_nav.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 
 /// Shell root Owner yang menghubungkan 4 tab datar sejajar (`Beranda`, `Pesanan`,
 /// `Menu`, `Kantin`) tanpa notch dan tanpa FAB robot.
@@ -21,6 +23,14 @@ class OwnerShellPage extends ConsumerStatefulWidget {
     required this.onOpenAddMenu,
     required this.onOpenMenuDetail,
     this.onPickStallPhoto,
+    this.onDiscardStallPhoto,
+    this.onSaveStallPhoto,
+    this.stallPhotoProvider,
+    this.hasPendingStallPhoto = false,
+    this.isPickingStallPhoto = false,
+    this.isSavingStallPhoto = false,
+    this.stallPhotoError,
+    this.menuPhotoFor,
   });
 
   final VoidCallback onOpenAccount;
@@ -30,6 +40,14 @@ class OwnerShellPage extends ConsumerStatefulWidget {
   final VoidCallback onOpenAddMenu;
   final ValueChanged<OwnerMenuDto> onOpenMenuDetail;
   final VoidCallback? onPickStallPhoto;
+  final VoidCallback? onDiscardStallPhoto;
+  final Future<bool> Function(String stallId)? onSaveStallPhoto;
+  final ImageProvider<Object>? stallPhotoProvider;
+  final bool hasPendingStallPhoto;
+  final bool isPickingStallPhoto;
+  final bool isSavingStallPhoto;
+  final String? stallPhotoError;
+  final Widget Function(OwnerMenuDto)? menuPhotoFor;
 
   @override
   ConsumerState<OwnerShellPage> createState() => _OwnerShellPageState();
@@ -92,53 +110,87 @@ class _OwnerShellPageState extends ConsumerState<OwnerShellPage> {
         OwnerMenuListPage(
           menusState: menusState,
           showStandaloneFab: false,
+          onRetry: () =>
+              ref.read(ownerMenusControllerProvider.notifier).loadMenus(),
           onTabChanged: (isActiveTab) =>
               setState(() => _menuOnActiveTab = isActiveTab),
           onOpenCategories: widget.onOpenCategories,
           onOpenAddMenu: widget.onOpenAddMenu,
           onOpenMenuDetail: widget.onOpenMenuDetail,
+          menuPhotoFor: widget.menuPhotoFor,
           onToggleAvailability: (menuId, next) => ref
               .read(ownerMenusControllerProvider.notifier)
               .toggleAvailability(menuId, next),
         ),
-        OwnerStallProfilePage(
-          stall: dashboardData?.stall,
-          schedules: dashboardData?.schedules ?? const [],
-          publishEligibility:
-              dashboardData?.publishEligibility ??
-              OwnerPublishEligibilityDto.empty(),
-          isSaving: dashboardState.isMutating,
-          errorMessage: dashboardState.errorMessage,
-          onSaveStall:
-              ({
-                required name,
-                required campus,
-                required block,
-                required description,
-                required waitMinutes,
-                required isNew,
-              }) => ref
+        if (dashboardData == null && dashboardState.isLoading)
+          const SafeArea(
+            child: KcLoadingState(message: 'Memuat informasi kantin...'),
+          )
+        else if (dashboardData == null && dashboardState.errorMessage != null)
+          SafeArea(
+            child: KcEmptyState(
+              icon: Icons.cloud_off_outlined,
+              title: 'Gagal memuat informasi kantin',
+              description: dashboardState.errorMessage,
+              actionLabel: 'Coba Lagi',
+              onAction: () => ref
                   .read(ownerDashboardControllerProvider.notifier)
-                  .saveStall(
-                    name: name,
-                    campus: campus,
-                    block: block,
-                    description: description,
-                    waitMinutes: waitMinutes,
-                    isNew: isNew,
-                  ),
-          onSaveSchedules: (schedules) => ref
-              .read(ownerDashboardControllerProvider.notifier)
-              .saveSchedule(schedules),
-          onPublishStall: () => ref
-              .read(ownerDashboardControllerProvider.notifier)
-              .publishStall(),
-          onToggleOpen: (open) => ref
-              .read(ownerDashboardControllerProvider.notifier)
-              .setStallOpen(open),
-          onPickPhoto: widget.onPickStallPhoto,
-          onOpenMenus: () => _selectTab(OwnerRootTab.menu),
-        ),
+                  .loadDashboard(),
+            ),
+          )
+        else
+          OwnerStallProfilePage(
+            stall: dashboardData?.stall,
+            schedules: dashboardData?.schedules ?? const [],
+            publishEligibility:
+                dashboardData?.publishEligibility ??
+                OwnerPublishEligibilityDto.empty(),
+            isSaving: dashboardState.isMutating || widget.isSavingStallPhoto,
+            errorMessage: dashboardState.errorMessage,
+            onSaveStall:
+                ({
+                  required name,
+                  required campus,
+                  required block,
+                  required description,
+                  required waitMinutes,
+                  required isNew,
+                }) async {
+                  final saved = await ref
+                      .read(ownerDashboardControllerProvider.notifier)
+                      .saveStall(
+                        name: name,
+                        campus: campus,
+                        block: block,
+                        description: description,
+                        waitMinutes: waitMinutes,
+                        isNew: isNew,
+                      );
+                  if (saved == null || !mounted) return false;
+                  final upload = widget.onSaveStallPhoto;
+                  if (!widget.hasPendingStallPhoto || upload == null) {
+                    return true;
+                  }
+                  final stall = saved.stall;
+                  return stall != null && await upload(stall.id);
+                },
+            onSaveSchedules: (schedules) => ref
+                .read(ownerDashboardControllerProvider.notifier)
+                .saveSchedule(schedules),
+            onPublishStall: () => ref
+                .read(ownerDashboardControllerProvider.notifier)
+                .publishStall(),
+            onToggleOpen: (open) => ref
+                .read(ownerDashboardControllerProvider.notifier)
+                .setStallOpen(open),
+            onPickPhoto: widget.onPickStallPhoto,
+            onDiscardPhoto: widget.onDiscardStallPhoto,
+            photoProvider: widget.stallPhotoProvider,
+            hasPendingPhoto: widget.hasPendingStallPhoto,
+            isPickingPhoto: widget.isPickingStallPhoto,
+            photoError: widget.stallPhotoError,
+            onOpenMenus: () => _selectTab(OwnerRootTab.menu),
+          ),
       ],
     );
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:kantin_cerdas/features/owner/application/owner_state.dart';
+import 'package:kantin_cerdas/features/owner/presentation/widgets/owner_optional_photo_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
@@ -28,6 +29,10 @@ class OwnerStallProfilePage extends StatefulWidget {
     this.isSaving = false,
     this.errorMessage,
     this.photoProvider,
+    this.hasPendingPhoto = false,
+    this.isPickingPhoto = false,
+    this.onDiscardPhoto,
+    this.photoError,
   });
 
   final OwnerStallDto? stall;
@@ -50,6 +55,10 @@ class OwnerStallProfilePage extends StatefulWidget {
   final bool isSaving;
   final String? errorMessage;
   final ImageProvider<Object>? photoProvider;
+  final bool hasPendingPhoto;
+  final bool isPickingPhoto;
+  final VoidCallback? onDiscardPhoto;
+  final String? photoError;
 
   @override
   State<OwnerStallProfilePage> createState() => _OwnerStallProfilePageState();
@@ -63,6 +72,8 @@ class _OwnerStallProfilePageState extends State<OwnerStallProfilePage> {
   late final TextEditingController _descriptionController;
   late final TextEditingController _waitMinutesController;
   late List<StallScheduleDto> _editableSchedules;
+  bool _isConfirmingPublish = false;
+  bool _saveInFlight = false;
 
   bool get _isNew => widget.stall == null;
 
@@ -79,6 +90,24 @@ class _OwnerStallProfilePageState extends State<OwnerStallProfilePage> {
       text: '${widget.stall?.waitMinutes ?? 10}',
     );
     _editableSchedules = _normalizeSchedules(widget.schedules);
+  }
+
+  @override
+  void didUpdateWidget(covariant OwnerStallProfilePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Hidrasi form ketika profil kantin baru selesai dimuat di dalam IndexedStack
+    // tanpa menimpa ketikan user ketika terjadi error simpan jaringan.
+    if (oldWidget.stall?.id != widget.stall?.id && widget.stall != null) {
+      final stall = widget.stall!;
+      _nameController.text = stall.name;
+      _campusController.text = stall.campus;
+      _blockController.text = stall.block;
+      _descriptionController.text = stall.description;
+      _waitMinutesController.text = '${stall.waitMinutes}';
+      _editableSchedules = _normalizeSchedules(widget.schedules);
+    } else if (oldWidget.schedules.isEmpty && widget.schedules.isNotEmpty) {
+      _editableSchedules = _normalizeSchedules(widget.schedules);
+    }
   }
 
   @override
@@ -106,31 +135,50 @@ class _OwnerStallProfilePageState extends State<OwnerStallProfilePage> {
   }
 
   Future<void> _handleSave() async {
-    if (widget.isSaving) return;
+    if (_saveInFlight || widget.isSaving || widget.isPickingPhoto) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    final wait = int.tryParse(_waitMinutesController.text.trim()) ?? 0;
-    await widget.onSaveStall(
-      name: _nameController.text.trim(),
-      campus: _campusController.text.trim(),
-      block: _blockController.text.trim(),
-      description: _descriptionController.text.trim(),
-      waitMinutes: wait,
-      isNew: _isNew,
-    );
+    _saveInFlight = true;
+    try {
+      if (widget.hasPendingPhoto) {
+        final confirmed = await OwnerOptionalPhotoField.confirmSave(
+          context,
+          subject: 'kantin',
+          replacesExisting: widget.stall?.hasPhoto == true,
+        );
+        if (!confirmed || !mounted || widget.isSaving) return;
+      }
+      final wait = int.tryParse(_waitMinutesController.text.trim()) ?? 0;
+      await widget.onSaveStall(
+        name: _nameController.text.trim(),
+        campus: _campusController.text.trim(),
+        block: _blockController.text.trim(),
+        description: _descriptionController.text.trim(),
+        waitMinutes: wait,
+        isNew: _isNew,
+      );
+    } finally {
+      _saveInFlight = false;
+    }
   }
 
   Future<void> _confirmPublish() async {
-    final confirmed = await KcConfirmSheet.show(
-      context,
-      title: 'Terbitkan kantin sekarang?',
-      description:
-          'Kantin yang sudah diterbitkan tidak dapat dibatalkan publikasinya (tanpa Unpublish). '
-          'Status awal setelah diterbitkan adalah Tutup hingga kamu membukanya secara manual.',
-      confirmLabel: 'Terbitkan Kantin',
-      cancelLabel: 'Batal',
-    );
-    if (confirmed == true) {
-      widget.onPublishStall();
+    if (widget.isSaving || _isConfirmingPublish) return;
+    _isConfirmingPublish = true;
+    try {
+      final confirmed = await KcConfirmSheet.show(
+        context,
+        title: 'Terbitkan kantin sekarang?',
+        description:
+            'Kantin yang sudah diterbitkan tidak dapat dibatalkan publikasinya (tanpa Unpublish). '
+            'Status awal setelah diterbitkan adalah Tutup hingga kamu membukanya secara manual.',
+        confirmLabel: 'Terbitkan Kantin',
+        cancelLabel: 'Batal',
+      );
+      if (confirmed == true && mounted && !widget.isSaving) {
+        widget.onPublishStall();
+      }
+    } finally {
+      _isConfirmingPublish = false;
     }
   }
 
@@ -154,39 +202,17 @@ class _OwnerStallProfilePageState extends State<OwnerStallProfilePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Foto kantin opsional
-                Center(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(KcRadius.card),
-                    child: Container(
-                      width: 112,
-                      height: 112,
-                      color: colors.surfaceContainer,
-                      child: widget.photoProvider != null
-                          ? Image(
-                              image: widget.photoProvider!,
-                              fit: BoxFit.cover,
-                              semanticLabel: 'Foto kantin',
-                            )
-                          : Icon(
-                              Icons.storefront_outlined,
-                              size: 40,
-                              color: colors.onSurfaceVariant,
-                              semanticLabel: 'Foto kantin',
-                            ),
-                    ),
-                  ),
+                OwnerOptionalPhotoField(
+                  subject: 'kantin',
+                  fallbackIcon: Icons.storefront_outlined,
+                  photo: widget.photoProvider,
+                  onPick: widget.onPickPhoto,
+                  onDiscard: widget.onDiscardPhoto,
+                  hasPendingPhoto: widget.hasPendingPhoto,
+                  isPicking: widget.isPickingPhoto,
+                  isSaving: widget.isSaving,
+                  errorMessage: widget.photoError,
                 ),
-                if (widget.onPickPhoto != null) ...[
-                  const SizedBox(height: KcSpacing.xs),
-                  Center(
-                    child: OutlinedButton.icon(
-                      onPressed: widget.isSaving ? null : widget.onPickPhoto,
-                      icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                      label: const Text('Pilih Foto Kantin (Opsional)'),
-                    ),
-                  ),
-                ],
                 const SizedBox(height: KcSpacing.lg),
 
                 // 3 Field Wajib (OWNER-001)
@@ -330,7 +356,7 @@ class _OwnerStallProfilePageState extends State<OwnerStallProfilePage> {
                   label: _isNew ? 'Simpan & Buat Kantin' : 'Simpan Perubahan',
                   loadingLabel: 'Menyimpan...',
                   isLoading: widget.isSaving,
-                  onPressed: _handleSave,
+                  onPressed: widget.isPickingPhoto ? null : _handleSave,
                 ),
                 const SizedBox(height: KcSpacing.lg),
 

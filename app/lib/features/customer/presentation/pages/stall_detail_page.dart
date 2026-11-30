@@ -8,12 +8,13 @@ import 'package:kantin_cerdas/shared/widgets/kc_search_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-CUSTOMER-002 — Detail Kantin dan Daftar Menu (STATUS: FINAL · LOCKED).
+/// UI-CUSTOMER-002 — Detail Kantin dan Daftar Menu.
 ///
 /// Subhalaman tanpa bottom navigation. Pencarian menu hanya menyaring menu
 /// di dalam kantin terpilih; membedakan jelas Kantin Tutup vs Owner nonaktif
 /// ("Kantin sementara tidak menerima pesanan"); menu diarsipkan tidak tampil;
-/// menu Habis menonaktifkan tombol Tambah.
+/// menu Habis menonaktifkan aksi tambah; kontrol kuantitas inline (`Tambah`
+/// <-> `- qty +`) terhubung langsung ke state keranjang aktif kantin ini.
 class StallDetailPage extends StatefulWidget {
   const StallDetailPage({
     super.key,
@@ -21,6 +22,11 @@ class StallDetailPage extends StatefulWidget {
     required this.onOpenCart,
     required this.onOpenMenu,
     required this.onAddMenu,
+    this.onIncrementMenu,
+    this.onDecrementMenu,
+    this.cart,
+    this.mutatingMenuIds = const <String>{},
+    this.isCartMutating = false,
     this.cartItemCount = 0,
     this.isLoading = false,
     this.errorMessage,
@@ -32,6 +38,11 @@ class StallDetailPage extends StatefulWidget {
   final VoidCallback onOpenCart;
   final ValueChanged<CatalogMenuItemDto> onOpenMenu;
   final ValueChanged<CatalogMenuItemDto> onAddMenu;
+  final ValueChanged<CatalogMenuItemDto>? onIncrementMenu;
+  final ValueChanged<CatalogMenuItemDto>? onDecrementMenu;
+  final CustomerCartDto? cart;
+  final Set<String> mutatingMenuIds;
+  final bool isCartMutating;
   final int cartItemCount;
   final bool isLoading;
   final String? errorMessage;
@@ -125,6 +136,7 @@ class _StallDetailPageState extends State<StallDetailPage> {
     final colors = theme.colorScheme;
     final textTheme = theme.textTheme;
     final detail = widget.detail;
+    final effectiveCartCount = widget.cart?.itemCount ?? widget.cartItemCount;
 
     return Scaffold(
       backgroundColor: colors.surface,
@@ -138,9 +150,9 @@ class _StallDetailPageState extends State<StallDetailPage> {
               minWidth: KcSizes.minimumTouchTarget,
               minHeight: KcSizes.minimumTouchTarget,
             ),
-            icon: widget.cartItemCount > 0
+            icon: effectiveCartCount > 0
                 ? Badge.count(
-                    count: widget.cartItemCount,
+                    count: effectiveCartCount,
                     child: const Icon(
                       Icons.shopping_cart_outlined,
                       semanticLabel: 'Keranjang',
@@ -208,12 +220,15 @@ class _StallDetailPageState extends State<StallDetailPage> {
               .toSet()
               .toList();
 
+    final sameStallCart =
+        widget.cart != null && widget.cart!.stall?.id == stall.id;
+
     return CustomScrollView(
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(
             KcSpacing.pageHorizontal,
-            KcSpacing.sm,
+            KcSpacing.xs,
             KcSpacing.pageHorizontal,
             KcSpacing.sm,
           ),
@@ -221,15 +236,15 @@ class _StallDetailPageState extends State<StallDetailPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Header kantin ringkas (foto tidak mendominasi viewport)
+                // Baris atas: foto 56x56 kiri + lokasi & (status + Lihat jadwal) kanan
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(KcRadius.card),
+                      borderRadius: BorderRadius.circular(KcRadius.control),
                       child: Container(
-                        width: 84,
-                        height: 84,
+                        width: 56,
+                        height: 56,
                         color: colors.surfaceContainer,
                         child: widget.stallPhotoProvider != null
                             ? Image(
@@ -238,42 +253,38 @@ class _StallDetailPageState extends State<StallDetailPage> {
                                 semanticLabel: 'Foto ${stall.name}',
                                 errorBuilder: (_, _, _) => Icon(
                                   Icons.storefront_outlined,
-                                  size: 32,
+                                  size: 26,
                                   color: colors.onSurfaceVariant,
                                 ),
                               )
                             : Icon(
                                 Icons.storefront_outlined,
-                                size: 32,
+                                size: 26,
                                 color: colors.onSurfaceVariant,
                                 semanticLabel: 'Foto kantin',
                               ),
                       ),
                     ),
-                    const SizedBox(width: KcSpacing.md),
+                    const SizedBox(width: KcSpacing.sm),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            stall.name,
-                            style: textTheme.titleLarge?.copyWith(
-                              color: colors.onSurface,
-                            ),
-                          ),
                           if (stall.block.isNotEmpty) ...[
-                            const SizedBox(height: 2),
                             Text(
                               stall.block,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: textTheme.bodyMedium?.copyWith(
                                 color: colors.onSurfaceVariant,
                               ),
                             ),
+                            const SizedBox(height: KcSpacing.xs / 2),
                           ],
-                          const SizedBox(height: KcSpacing.xs),
                           Wrap(
-                            spacing: KcSpacing.xs,
-                            runSpacing: KcSpacing.xs,
+                            spacing: KcSpacing.sm,
+                            runSpacing: KcSpacing.xs / 2,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               KcStatusText(
@@ -285,6 +296,16 @@ class _StallDetailPageState extends State<StallDetailPage> {
                               TextButton(
                                 onPressed: () =>
                                     _showScheduleSheet(detail.schedules),
+                                style: TextButton.styleFrom(
+                                  alignment: Alignment.centerLeft,
+                                  minimumSize: const Size(0, 32),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                    vertical: 2,
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                  tapTargetSize: MaterialTapTargetSize.padded,
+                                ),
                                 child: const Text('Lihat jadwal'),
                               ),
                             ],
@@ -295,11 +316,14 @@ class _StallDetailPageState extends State<StallDetailPage> {
                   ],
                 ),
 
+                // Baris bawah full-width: deskripsi kantin sejajar tepi kiri ikon toko
                 if (stall.description.isNotEmpty) ...[
                   const SizedBox(height: KcSpacing.xs),
                   Text(
                     stall.description,
-                    style: textTheme.bodyMedium?.copyWith(
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
                   ),
@@ -338,22 +362,22 @@ class _StallDetailPageState extends State<StallDetailPage> {
                   ),
                 ],
 
-                const SizedBox(height: KcSpacing.lg),
+                const SizedBox(height: KcSpacing.md),
 
                 // Heading Daftar Menu + pencarian lokal khusus kantin ini
                 Text(
                   'Daftar Menu',
-                  style: textTheme.titleLarge?.copyWith(
+                  style: textTheme.titleMedium?.copyWith(
                     color: colors.onSurface,
                   ),
                 ),
-                const SizedBox(height: KcSpacing.sm),
+                const SizedBox(height: KcSpacing.xs),
                 KcSearchField(
                   hintText: 'Cari menu di kantin ini',
                   onChanged: (value) => setState(() => _menuQuery = value),
                   onCleared: () => setState(() => _menuQuery = ''),
                 ),
-                const SizedBox(height: KcSpacing.sm),
+                const SizedBox(height: KcSpacing.xs),
 
                 // Filter kategori dinamis: Semua + kategori Owner
                 SingleChildScrollView(
@@ -405,11 +429,24 @@ class _StallDetailPageState extends State<StallDetailPage> {
               separatorBuilder: (_, _) => const SizedBox(height: KcSpacing.sm),
               itemBuilder: (context, index) {
                 final menu = filteredMenus[index];
+                final cartQty = sameStallCart
+                    ? widget.cart!.quantityForMenu(menu.id)
+                    : 0;
+                final itemMutating =
+                    widget.mutatingMenuIds.contains(menu.id) ||
+                    (widget.isCartMutating && widget.mutatingMenuIds.isEmpty);
                 return CompactMenuCard(
                   menu: menu,
                   canOrder: stall.canAcceptOrders,
+                  cartQuantity: cartQty,
+                  isMutating: itemMutating,
                   onTap: () => widget.onOpenMenu(menu),
                   onAddPressed: () => widget.onAddMenu(menu),
+                  onIncrementPressed: () =>
+                      (widget.onIncrementMenu ?? widget.onAddMenu)(menu),
+                  onDecrementPressed: widget.onDecrementMenu != null
+                      ? () => widget.onDecrementMenu!(menu)
+                      : null,
                 );
               },
             ),

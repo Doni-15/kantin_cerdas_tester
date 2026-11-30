@@ -18,6 +18,7 @@ abstract interface class NotificationsRepository {
   Future<PushDeviceRevocationDto> revokeDevice({
     required String bearerToken,
     required String deviceId,
+    String? bindingId,
   });
 
   Future<RealtimeChannelGrantDto> getChannelGrant({
@@ -79,6 +80,7 @@ class HttpNotificationsRepository implements NotificationsRepository {
   Future<PushDeviceRevocationDto> revokeDevice({
     required String bearerToken,
     required String deviceId,
+    String? bindingId,
   }) async {
     final encodedId = Uri.encodeComponent(deviceId.trim());
     // Default server `rotate_topic=true` agar topik realtime ikut dirotasi saat logout (R2).
@@ -88,6 +90,7 @@ class HttpNotificationsRepository implements NotificationsRepository {
           '/notifications/devices/$encodedId',
           bearerToken: bearerToken,
           timeoutOverride: _revokeTimeout,
+          queryParameters: bindingId == null ? null : {'binding_id': bindingId},
         ),
       ),
     );

@@ -35,7 +35,7 @@ ApiException authFailureException(AuthFailure failure) {
     AuthFailure.inactiveAccount => (
       403,
       'ACCOUNT_INACTIVE',
-      'Akun ini dinonaktifkan.',
+      'Akun ini sedang dinonaktifkan dan tidak dapat digunakan untuk masuk.',
     ),
     AuthFailure.profileIncomplete => (
       409,
@@ -99,4 +99,14 @@ ApiException authFailureException(AuthFailure failure) {
     ),
   };
   return ApiException(statusCode: statusCode, code: code, message: message);
+}
+
+ApiException inactiveAccountException({String? reason}) {
+  final base = authFailureException(AuthFailure.inactiveAccount);
+  return ApiException(
+    statusCode: base.statusCode,
+    code: base.code,
+    message: base.message,
+    reason: reason,
+  );
 }

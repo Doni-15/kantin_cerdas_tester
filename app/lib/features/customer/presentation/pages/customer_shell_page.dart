@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:go_router/go_router.dart';
-import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
+import 'package:kantin_cerdas/features/auth/application/auth_photo_providers.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
 import 'package:kantin_cerdas/features/customer/application/customer_controllers.dart';
 import 'package:kantin_cerdas/features/customer/application/customer_state.dart';
@@ -107,8 +107,10 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
       ),
       CustomerRootTab.search => GlobalSearchPage(
         searchState: searchState,
-
-        onQueryChanged: (q) =>
+        onQueryChanged: (q) => ref
+            .read(customerSearchControllerProvider.notifier)
+            .searchDebounced(q),
+        onSubmitted: (q) =>
             ref.read(customerSearchControllerProvider.notifier).search(q),
         onCleared: ref.read(customerSearchControllerProvider.notifier).clear,
         onOpenStall: widget.onOpenStall,
