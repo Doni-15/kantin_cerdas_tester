@@ -26,10 +26,12 @@ class AuthFlowState {
       isSubmitting: isSubmitting ?? this.isSubmitting,
 
       statusMessage: identical(statusMessage, _sentinel)
-        ? this.statusMessage : statusMessage as String?,
+          ? this.statusMessage
+          : statusMessage as String?,
 
       errorMessage: identical(errorMessage, _sentinel)
-        ? this.errorMessage : errorMessage as String?,
+          ? this.errorMessage
+          : errorMessage as String?,
     );
   }
 }

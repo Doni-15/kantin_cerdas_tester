@@ -14,7 +14,12 @@ class AuthMutationGuard {
     return identical(_mutation, operation);
   }
 
-  bool isCurrent(Object operation, Ref ref, KcSessionEpoch epoch, int generation) =>
+  bool isCurrent(
+    Object operation,
+    Ref ref,
+    KcSessionEpoch epoch,
+    int generation,
+  ) =>
       owns(operation) &&
       ref.mounted &&
       identical(ref.read(kcSessionEpochProvider), epoch) &&

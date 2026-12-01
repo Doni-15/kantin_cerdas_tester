@@ -78,8 +78,7 @@ class SignInController {
         isCurrent: isCurrent,
         persist: true,
       );
-    } 
-    on KcApiException catch (error) {
+    } on KcApiException catch (error) {
       if (!isCurrent()) return;
 
       if (error.isEmailNotVerified) {
@@ -89,8 +88,7 @@ class SignInController {
           pendingVerificationEmail: cleanEmail,
           errorMessage: error.safeUserMessage,
         );
-      } 
-      else if (error.isAccountInactive) {
+      } else if (error.isAccountInactive) {
         _state = _state.copyWith(
           isSubmitting: false,
           errorMessage: null,
@@ -100,22 +98,19 @@ class SignInController {
             reason: error.safeReason,
           ),
         );
-      } 
-      else {
+      } else {
         _state = _state.copyWith(
           isSubmitting: false,
           errorMessage: error.safeUserMessage,
         );
       }
-    } 
-    catch (_) {
+    } catch (_) {
       if (!isCurrent()) return;
       _state = _state.copyWith(
         isSubmitting: false,
         errorMessage: 'Terjadi kesalahan saat masuk. Silakan coba lagi.',
       );
-    } 
-    finally {
+    } finally {
       _mutationGuard.release(operation);
     }
   }
@@ -146,32 +141,32 @@ class SignInController {
       const local = {'localhost', '127.0.0.1', '10.0.2.2', '::1'};
 
       final localPair =
-        client.scheme == 'http' &&
-        server.scheme == 'http' &&
-        local.contains(client.host) &&
-        local.contains(server.host) &&
-        client.port == server.port
-      ;
+          client.scheme == 'http' &&
+          server.scheme == 'http' &&
+          local.contains(client.host) &&
+          local.contains(server.host) &&
+          client.port == server.port;
 
-      if (!config.googleEnabled ||!(localPair ||(client.scheme == 'https' && client.origin == server.origin))) {
+      if (!config.googleEnabled ||
+          !(localPair ||
+              (client.scheme == 'https' && client.origin == server.origin))) {
         throw const FormatException();
       }
 
-      await _ref.read(authPlatformProvider).launchGoogle(Uri.parse(client.origin));
-    } 
-    on KcApiException catch (e) {
+      await _ref
+          .read(authPlatformProvider)
+          .launchGoogle(Uri.parse(client.origin));
+    } on KcApiException catch (e) {
       if (isCurrent()) {
         _state = _state.copyWith(errorMessage: e.safeUserMessage);
       }
-    } 
-    catch (_) {
+    } catch (_) {
       if (isCurrent()) {
         _state = _state.copyWith(
           errorMessage: 'Tidak dapat membuka login Google. Coba lagi.',
         );
       }
-    } 
-    finally {
+    } finally {
       if (isCurrent()) {
         _state = _state.copyWith(isGoogleSubmitting: false);
       }
@@ -180,9 +175,11 @@ class SignInController {
   }
 
   Future<void> handleGoogleCallback(Uri uri) async {
-    if (!_config.authGoogleEnabled || _mutationInFlight || _isLoggingOut ||
-      !(_state.screen == AuthScreen.login || _state.screen == AuthScreen.registerStep1)
-    ){
+    if (!_config.authGoogleEnabled ||
+        _mutationInFlight ||
+        _isLoggingOut ||
+        !(_state.screen == AuthScreen.login ||
+            _state.screen == AuthScreen.registerStep1)) {
       return;
     }
 
@@ -199,7 +196,9 @@ class SignInController {
     );
 
     try {
-      final result = await _ref.read(authPlatformProvider).consumeGoogleCallback(uri);
+      final result = await _ref
+          .read(authPlatformProvider)
+          .consumeGoogleCallback(uri);
 
       if (result == null || !isCurrent() || _isLoggingOut) {
         if (_ref.mounted && !_isLoggingOut && _mutationGuard.owns(operation)) {
@@ -216,16 +215,14 @@ class SignInController {
         codeVerifier: result.codeVerifier,
         origin: result.origin,
       );
-    } 
-    catch (_) {
+    } catch (_) {
       if (isCurrent() && !_isLoggingOut) {
         _state = _state.copyWith(
           isGoogleSubmitting: false,
           errorMessage: 'Gagal memproses login Google. Coba lagi.',
         );
       }
-    } 
-    finally {
+    } finally {
       _mutationGuard.release(operation);
     }
   }
@@ -298,8 +295,7 @@ class SignInController {
         isCurrent: isCurrent,
         persist: true,
       );
-    } 
-    on KcApiException catch (error) {
+    } on KcApiException catch (error) {
       if (!isCurrent()) return;
       if (error.isAccountInactive) {
         _state = _state.copyWith(
@@ -311,15 +307,13 @@ class SignInController {
             reason: error.safeReason,
           ),
         );
-      }
-      else {
+      } else {
         _state = _state.copyWith(
           isGoogleSubmitting: false,
           errorMessage: error.safeUserMessage,
         );
       }
-    } 
-    catch (_) {
+    } catch (_) {
       if (!isCurrent()) return;
       _state = _state.copyWith(
         isGoogleSubmitting: false,

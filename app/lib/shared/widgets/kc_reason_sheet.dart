@@ -106,11 +106,11 @@ class _KcReasonSheetState extends State<KcReasonSheet> {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     final confirmStyle = widget.isDestructive
-      ? FilledButton.styleFrom(
-          backgroundColor: colors.error,
-          foregroundColor: colors.onError,
-        )
-      : null;
+        ? FilledButton.styleFrom(
+            backgroundColor: colors.error,
+            foregroundColor: colors.onError,
+          )
+        : null;
 
     return SafeArea(
       top: false,
@@ -171,7 +171,7 @@ class _KcReasonSheetState extends State<KcReasonSheet> {
                 ),
 
                 const SizedBox(width: KcSpacing.sm),
-                
+
                 Expanded(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(

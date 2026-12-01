@@ -31,7 +31,7 @@ class KcLoadingState extends StatelessWidget {
                 Text(
                   message!,
                   textAlign: TextAlign.center,
-                  
+
                   style: textTheme.bodyMedium?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),

@@ -58,7 +58,10 @@ class SessionRefreshController {
     int? expectedEpoch,
     void Function(String nextBearerToken)? onTokenRefreshed,
   }) async {
-    if (!_ref.mounted || _installEpoch != null || _isLoggingOut || _sessionEpoch.isTerminating) {
+    if (!_ref.mounted ||
+        _installEpoch != null ||
+        _isLoggingOut ||
+        _sessionEpoch.isTerminating) {
       return null;
     }
 
@@ -76,7 +79,9 @@ class SessionRefreshController {
     }
 
     // Jika request lain baru saja menyegarkan token ke nilai baru, pakai langsung.
-    if (failedBearerToken != null && failedBearerToken.isNotEmpty && currentSession.accessToken != failedBearerToken) {
+    if (failedBearerToken != null &&
+        failedBearerToken.isNotEmpty &&
+        currentSession.accessToken != failedBearerToken) {
       if (failedBearerToken != _previousBearer) return null;
 
       if (!currentSession.toStoredSession().isExpiredAt(DateTime.now())) {
@@ -127,12 +132,12 @@ class SessionRefreshController {
 
         try {
           await _storage.write(refreshed.toStoredSession());
-        } 
-        catch (_) {
+        } catch (_) {
           throw const KcApiException(
             statusCode: 0,
             code: 'SESSION_STORAGE_ERROR',
-            message: 'Sesi baru belum dapat disimpan di penyimpanan aman perangkat.',
+            message:
+                'Sesi baru belum dapat disimpan di penyimpanan aman perangkat.',
           );
         }
 
@@ -142,7 +147,9 @@ class SessionRefreshController {
         }
 
         _previousBearer = currentSession.accessToken;
-        if (currentAccount.role != refreshed.account.role || currentAccount.profileComplete != refreshed.account.profileComplete) {
+        if (currentAccount.role != refreshed.account.role ||
+            currentAccount.profileComplete !=
+                refreshed.account.profileComplete) {
           _previousBearer = null;
           sessionEpoch.beginSession(startAccountId);
         }
@@ -150,27 +157,28 @@ class SessionRefreshController {
         _state = _state.copyWith(
           session: refreshed,
           account: refreshed.account,
-          screen: refreshed.account.profileComplete ? AuthScreen.authenticated : AuthScreen.registerStep2,
+          screen: refreshed.account.profileComplete
+              ? AuthScreen.authenticated
+              : AuthScreen.registerStep2,
         );
 
         onTokenRefreshed?.call(refreshed.accessToken);
         return refreshed.accessToken;
-      } 
-      on KcApiException catch (error) {
+      } on KcApiException catch (error) {
         if (!isCurrent()) {
           return null;
         }
 
         // Bedakan kegagalan jaringan/5xx dari sesi invalid/dicabut oleh server.
-        if (error.isUnauthorized || error.isAccountInactive || error.isEmailNotVerified) {
+        if (error.isUnauthorized ||
+            error.isAccountInactive ||
+            error.isEmailNotVerified) {
           await _forceSessionExpired(message: error.safeUserMessage);
         }
         rethrow;
-      } 
-      on FormatException {
+      } on FormatException {
         throw KcApiException.invalidResponse();
-      } 
-      finally {
+      } finally {
         if (identical(_refresh?.future, future)) clearRefreshInFlight();
       }
     }

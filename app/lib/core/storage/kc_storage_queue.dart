@@ -16,7 +16,7 @@ class KcStorageQueue {
 
     final next = result.then<void>((_) {}, onError: (Object _) {});
     _tail = next;
-    
+
     next.then((_) {
       if (identical(_tail, next)) _tail = null;
     });

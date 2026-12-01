@@ -29,11 +29,10 @@ class KcFormField extends StatefulWidget {
     this.autovalidateMode,
     this.onChanged,
     this.onFieldSubmitted,
-  }) : 
-  assert(
-    controller == null || initialValue == null,
-   'Gunakan salah satu antara controller atau initialValue.',
-  );
+  }) : assert(
+         controller == null || initialValue == null,
+         'Gunakan salah satu antara controller atau initialValue.',
+       );
 
   final String label;
   final TextEditingController? controller;
@@ -93,27 +92,31 @@ class _KcFormFieldState extends State<KcFormField> {
     final textTheme = theme.textTheme;
 
     final labelColor = widget.enabled
-      ? colors.onSurface
-      : colors.onSurface.withValues(alpha: 0.38);
+        ? colors.onSurface
+        : colors.onSurface.withValues(alpha: 0.38);
 
     final Widget? resolvedSuffix = widget.obscureText
-      ? IconButton(
-          onPressed: widget.enabled ? _toggleObscure : null,
-          tooltip: _isObscured
-            ? 'Tampilkan kata sandi'
-            : 'Sembunyikan kata sandi',
+        ? IconButton(
+            onPressed: widget.enabled ? _toggleObscure : null,
+            tooltip: _isObscured
+                ? 'Tampilkan kata sandi'
+                : 'Sembunyikan kata sandi',
 
-          constraints: const BoxConstraints(
-            minWidth: KcSizes.minimumTouchTarget,
-            minHeight: KcSizes.minimumTouchTarget,
-          ),
+            constraints: const BoxConstraints(
+              minWidth: KcSizes.minimumTouchTarget,
+              minHeight: KcSizes.minimumTouchTarget,
+            ),
 
-          icon: Icon(
-            _isObscured ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-            semanticLabel: _isObscured ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi',
-          ),
-        )
-      : widget.suffixIcon;
+            icon: Icon(
+              _isObscured
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+              semanticLabel: _isObscured
+                  ? 'Tampilkan kata sandi'
+                  : 'Sembunyikan kata sandi',
+            ),
+          )
+        : widget.suffixIcon;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -146,7 +149,7 @@ class _KcFormFieldState extends State<KcFormField> {
           onFieldSubmitted: widget.onFieldSubmitted,
           scrollPadding: const EdgeInsets.all(KcSpacing.lg),
           style: textTheme.bodyLarge,
-          
+
           decoration: InputDecoration(
             hintText: widget.hintText,
             helperText: widget.helperText,

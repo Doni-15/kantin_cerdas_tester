@@ -29,7 +29,8 @@ class KcSearchField extends StatefulWidget {
 
 class _KcSearchFieldState extends State<KcSearchField> {
   TextEditingController? _internalController;
-  TextEditingController get _effectiveController => widget.controller ?? _internalController!;
+  TextEditingController get _effectiveController =>
+      widget.controller ?? _internalController!;
 
   @override
   void initState() {
@@ -50,8 +51,7 @@ class _KcSearchFieldState extends State<KcSearchField> {
       if (widget.controller != null) {
         _internalController?.dispose();
         _internalController = null;
-      } 
-      else {
+      } else {
         _internalController ??= TextEditingController();
       }
       _effectiveController.addListener(_handleTextChanged);
@@ -99,20 +99,20 @@ class _KcSearchFieldState extends State<KcSearchField> {
         prefixIcon: const Icon(Icons.search_rounded, semanticLabel: 'Cari'),
 
         suffixIcon: hasText && widget.enabled
-          ? IconButton(
-              onPressed: _clearQuery,
-              tooltip: 'Hapus pencarian',
-              constraints: const BoxConstraints(
-                minWidth: KcSizes.minimumTouchTarget,
-                minHeight: KcSizes.minimumTouchTarget,
-              ),
-              icon: const Icon(
-                Icons.close_rounded,
-                semanticLabel: 'Hapus pencarian',
-              ),
-            )
-          : null,
-          
+            ? IconButton(
+                onPressed: _clearQuery,
+                tooltip: 'Hapus pencarian',
+                constraints: const BoxConstraints(
+                  minWidth: KcSizes.minimumTouchTarget,
+                  minHeight: KcSizes.minimumTouchTarget,
+                ),
+                icon: const Icon(
+                  Icons.close_rounded,
+                  semanticLabel: 'Hapus pencarian',
+                ),
+              )
+            : null,
+
         constraints: const BoxConstraints(
           minHeight: KcSizes.minimumTouchTarget,
         ),

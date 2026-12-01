@@ -14,17 +14,18 @@ class KcPasswordResetAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OutlinedButton(
     onPressed: isLoggingOut || onConfirmed == null
-      ? null
-      : () async {
-          final confirmed = await KcConfirmSheet.show(
-            context,
-            title: 'Keluar untuk mengatur ulang password?',
-            description: 'Sesi di perangkat ini akan diakhiri sebelum kamu meminta tautan pemulihan.',
-            confirmLabel: 'Keluar dan lanjutkan',
-          );
-          
-          if (context.mounted && confirmed == true) onConfirmed?.call();
-        },
+        ? null
+        : () async {
+            final confirmed = await KcConfirmSheet.show(
+              context,
+              title: 'Keluar untuk mengatur ulang password?',
+              description:
+                  'Sesi di perangkat ini akan diakhiri sebelum kamu meminta tautan pemulihan.',
+              confirmLabel: 'Keluar dan lanjutkan',
+            );
+
+            if (context.mounted && confirmed == true) onConfirmed?.call();
+          },
     child: Text(isLoggingOut ? 'Keluar...' : 'Atur Ulang Password'),
   );
 }

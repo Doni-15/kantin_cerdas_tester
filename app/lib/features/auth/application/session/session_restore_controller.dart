@@ -82,8 +82,7 @@ class SessionRestoreController {
             expiresAt: stored.expiresAt,
             account: account,
           );
-        } 
-        on KcApiException catch (error) {
+        } on KcApiException catch (error) {
           if (!error.isUnauthorized) rethrow;
         }
       }
@@ -105,16 +104,16 @@ class SessionRestoreController {
         isCurrent: isCurrent,
         persist: false,
       );
-    } 
-    on KcApiException catch (error) {
+    } on KcApiException catch (error) {
       if (!isCurrent() || _isLoggingOut) {
         return;
       }
 
-      if (error.isUnauthorized || error.isAccountInactive || error.isEmailNotVerified) {
+      if (error.isUnauthorized ||
+          error.isAccountInactive ||
+          error.isEmailNotVerified) {
         await _forceSessionExpired(message: error.safeUserMessage);
-      } 
-      else {
+      } else {
         _state = _state.copyWith(
           isInitializing: false,
           errorMessage: error.safeUserMessage,

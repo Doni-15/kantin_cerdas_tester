@@ -6,7 +6,8 @@ import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-typedef KcChangeCredential = Future<String?> Function(String currentPassword, String newValue);
+typedef KcChangeCredential =
+    Future<String?> Function(String currentPassword, String newValue);
 
 class KcCredentialActions extends StatefulWidget {
   const KcCredentialActions({
@@ -53,13 +54,12 @@ class _KcCredentialActionsState extends State<KcCredentialActions> {
           SnackBar(
             content: Text(
               changeEmail
-                ? 'Permintaan diterima. Periksa email lama dan email baru untuk petunjuk konfirmasi.'
-                : 'Password telah diubah.',
+                  ? 'Permintaan diterima. Periksa email lama dan email baru untuk petunjuk konfirmasi.'
+                  : 'Password telah diubah.',
             ),
           ),
         );
-    } 
-    finally {
+    } finally {
       _sheetOpen = false;
     }
   }
@@ -83,8 +83,8 @@ class _KcCredentialActionsState extends State<KcCredentialActions> {
       constraints: const BoxConstraints(minHeight: KcSizes.minimumTouchTarget),
       child: OutlinedButton(
         onPressed: widget.isDisabled
-          ? null
-          : () => _openEditor(changeEmail: changeEmail),
+            ? null
+            : () => _openEditor(changeEmail: changeEmail),
         child: Text(label),
       ),
     ),

@@ -7,7 +7,6 @@ import 'package:kantin_cerdas/features/auth/application/operations/auth_mutation
 import 'package:kantin_cerdas/features/auth/data/models/auth_models.dart';
 import 'package:kantin_cerdas/features/auth/data/repositories/auth_repository.dart';
 
-
 class CredentialsController {
   CredentialsController({
     required this._readRef,
@@ -34,16 +33,14 @@ class CredentialsController {
   bool get _mutationInFlight => _mutationGuard.mutationInFlight;
   bool get _isLoggingOut => _readIsLoggingOut();
 
-  Future<String?> changeAccountEmail(
-    String currentPassword,
-    String newEmail,
-  ) => _changeAccountCredentials(
-    (repository, token) => repository.requestAccountEmailChange(
-      accessToken: token,
-      currentPassword: currentPassword,
-      newEmail: newEmail,
-    ),
-  );
+  Future<String?> changeAccountEmail(String currentPassword, String newEmail) =>
+      _changeAccountCredentials(
+        (repository, token) => repository.requestAccountEmailChange(
+          accessToken: token,
+          currentPassword: currentPassword,
+          newEmail: newEmail,
+        ),
+      );
 
   Future<String?> changeAccountPassword(
     String currentPassword,
@@ -114,7 +111,9 @@ class CredentialsController {
       }
 
       _state = _state.copyWith(
-        screen: updated.profileComplete ? AuthScreen.authenticated : AuthScreen.registerStep2,
+        screen: updated.profileComplete
+            ? AuthScreen.authenticated
+            : AuthScreen.registerStep2,
         account: updated,
 
         session: AuthSessionDto(
@@ -145,17 +144,15 @@ class CredentialsController {
     try {
       await run(_repository, isCurrent);
       return isCurrent() ? null : 'Sesi akun telah berubah. Masuk kembali.';
-    } 
-    on KcApiException catch (error) {
+    } on KcApiException catch (error) {
       return isCurrent()
-        ? error.safeUserMessage : 'Sesi akun telah berubah. Masuk kembali.';
-    } 
-    catch (_) {
+          ? error.safeUserMessage
+          : 'Sesi akun telah berubah. Masuk kembali.';
+    } catch (_) {
       return isCurrent()
-        ? 'Tindakan akun belum dapat diselesaikan. Coba lagi.'
-        : 'Sesi akun telah berubah. Masuk kembali.';
-    } 
-    finally {
+          ? 'Tindakan akun belum dapat diselesaikan. Coba lagi.'
+          : 'Sesi akun telah berubah. Masuk kembali.';
+    } finally {
       _mutationGuard.release(operation);
     }
   }

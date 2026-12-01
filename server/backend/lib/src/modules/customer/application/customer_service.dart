@@ -38,7 +38,8 @@ class CustomerService {
     return readMedia(path);
   }
 
-  Future<Map<String, Object?>> getCart(String customerId) => store.getCart(customerId);
+  Future<Map<String, Object?>> getCart(String customerId) =>
+      store.getCart(customerId);
 
   Future<Map<String, Object?>> addCartItem(
     String customerId, {
@@ -79,9 +80,11 @@ class CustomerService {
   Future<Map<String, Object?>> acknowledgeCartPrices(
     String customerId, {
     int? expectedVersion,
-  }) => store.acknowledgeCartPrices(customerId, expectedVersion: expectedVersion);
+  }) =>
+      store.acknowledgeCartPrices(customerId, expectedVersion: expectedVersion);
 
-  Future<Map<String, Object?>> clearCart(String customerId) => store.clearCart(customerId);
+  Future<Map<String, Object?>> clearCart(String customerId) =>
+      store.clearCart(customerId);
 
   Future<Map<String, Object?>> createCheckoutAttempt(
     String customerId, {
@@ -111,7 +114,8 @@ class CustomerService {
     required String scope,
     required int limit,
     required int offset,
-  }) => store.listOrders(customerId, scope: scope, limit: limit, offset: offset);
+  }) =>
+      store.listOrders(customerId, scope: scope, limit: limit, offset: offset);
 
   Future<Map<String, Object?>> getOrder(
     String customerId, {
@@ -129,7 +133,8 @@ class CustomerService {
     required String orderId,
   }) => store.cancelOrder(customerId, orderId: orderId);
 
-  Future<Map<String, Object?>> getOwnerApplicationState(String customerId) => store.getOwnerApplicationState(customerId);
+  Future<Map<String, Object?>> getOwnerApplicationState(String customerId) =>
+      store.getOwnerApplicationState(customerId);
 
   Future<Map<String, Object?>> submitOwnerApplication(
     String customerId, {

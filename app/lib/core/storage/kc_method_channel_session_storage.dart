@@ -9,9 +9,8 @@ import 'package:kantin_cerdas/core/session/kc_session_storage_contract.dart';
 import 'package:kantin_cerdas/core/storage/kc_storage_queue.dart';
 
 class MethodChannelKcSessionStorage implements KcSessionStorage {
-  MethodChannelKcSessionStorage({
-    FlutterSecureStorage? storage
-  }) : _storage = storage ?? const FlutterSecureStorage();
+  MethodChannelKcSessionStorage({FlutterSecureStorage? storage})
+    : _storage = storage ?? const FlutterSecureStorage();
 
   final FlutterSecureStorage _storage;
   static const String storageKey = 'kc_auth_session_v1';
@@ -56,16 +55,12 @@ class MethodChannelKcSessionStorage implements KcSessionStorage {
       final session = KcStoredSession.fromJson(map);
       await _fallback.write(session);
       return session;
-
-    } 
-    on MissingPluginException {
+    } on MissingPluginException {
       return _fallback.read();
-    } 
-    on FormatException {
+    } on FormatException {
       await _clear();
       return null;
-    } 
-    on PlatformException {
+    } on PlatformException {
       await _fallback.clear();
       return null;
     }
@@ -91,15 +86,13 @@ class MethodChannelKcSessionStorage implements KcSessionStorage {
             await _clear();
             return;
           }
-        } 
-        on MissingPluginException {
+        } on MissingPluginException {
           // Memory-only when no platform plugin exists.
         }
         await _fallback.write(session);
         _blockedLocally = false;
       });
-    } 
-    catch (_) {
+    } catch (_) {
       abandoned = true;
       rethrow;
     }
@@ -121,15 +114,11 @@ class MethodChannelKcSessionStorage implements KcSessionStorage {
         return _storage.write(key: logoutTombstoneKey, value: '1');
       }, finishCleanup: true);
       return true;
-
-    } 
-    on MissingPluginException {
+    } on MissingPluginException {
       return true;
-    } 
-    on PlatformException {
+    } on PlatformException {
       return false;
-    } 
-    catch (_) {
+    } catch (_) {
       return false;
     }
   }
@@ -140,8 +129,7 @@ class MethodChannelKcSessionStorage implements KcSessionStorage {
     _fallback.clear();
     try {
       return await _queue.run(_clear, finishCleanup: true);
-    } 
-    catch (_) {
+    } catch (_) {
       return const KcSessionClearResult(clearedPersistedStorage: false);
     }
   }
@@ -153,35 +141,29 @@ class MethodChannelKcSessionStorage implements KcSessionStorage {
       await _storage.delete(key: storageKey);
       await _bestEffortDeleteTombstone();
       return const KcSessionClearResult(clearedPersistedStorage: true);
-    } 
-    on MissingPluginException {
+    } on MissingPluginException {
       return const KcSessionClearResult(clearedPersistedStorage: true);
-    } 
-    catch (_) {
+    } catch (_) {
       try {
         await _storage.delete(key: storageKey);
         await _bestEffortDeleteTombstone();
         return const KcSessionClearResult(clearedPersistedStorage: true);
-      } 
-      on MissingPluginException {
+      } on MissingPluginException {
         return const KcSessionClearResult(clearedPersistedStorage: true);
-      } 
-      catch (_) {
+      } catch (_) {
         var overwriteOk = false;
         var tombstoneOk = false;
 
         try {
           await _storage.write(key: storageKey, value: _revokedSentinel);
           overwriteOk = true;
-        } 
-        catch (_) {
+        } catch (_) {
           overwriteOk = false;
         }
         try {
           await _storage.write(key: logoutTombstoneKey, value: '1');
           tombstoneOk = true;
-        } 
-        catch (_) {
+        } catch (_) {
           tombstoneOk = false;
         }
 
@@ -190,8 +172,8 @@ class MethodChannelKcSessionStorage implements KcSessionStorage {
           clearedPersistedStorage: false,
           pendingCleanupRecorded: recovered,
           errorMessage: recovered
-            ? 'Sesi di perangkat ini telah diakhiri, tetapi penghapusan penyimpanan aman mengalami kendala. Sesi lama telah diblokir agar tidak dipulihkan kembali.'
-            : 'Sesi di perangkat ini telah diakhiri secara lokal, tetapi penyimpanan aman gagal dibersihkan. Hapus data aplikasi bila perangkat digunakan bersama.',
+              ? 'Sesi di perangkat ini telah diakhiri, tetapi penghapusan penyimpanan aman mengalami kendala. Sesi lama telah diblokir agar tidak dipulihkan kembali.'
+              : 'Sesi di perangkat ini telah diakhiri secara lokal, tetapi penyimpanan aman gagal dibersihkan. Hapus data aplikasi bila perangkat digunakan bersama.',
         );
       }
     }
@@ -200,8 +182,6 @@ class MethodChannelKcSessionStorage implements KcSessionStorage {
   Future<void> _bestEffortDeleteTombstone() async {
     try {
       await _storage.delete(key: logoutTombstoneKey);
-    } 
-    catch (_) {
-    }
+    } catch (_) {}
   }
 }

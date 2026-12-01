@@ -53,7 +53,9 @@ class AuthFlowController {
 
   void goBackFromRegisterStep2() {
     _state = _state.copyWith(
-      screen: _state.session == null ? AuthScreen.registerStep1 : AuthScreen.login,
+      screen: _state.session == null
+          ? AuthScreen.registerStep1
+          : AuthScreen.login,
       statusMessage: null,
       errorMessage: null,
       inactiveAccountNotice: null,

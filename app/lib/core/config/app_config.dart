@@ -32,8 +32,8 @@ class KcAppConfig {
 
     return KcAppConfig(
       apiBaseUrl: rawApiBaseUrl.trim().isEmpty
-        ? defaultApiBaseUrl
-        : rawApiBaseUrl.trim(),
+          ? defaultApiBaseUrl
+          : rawApiBaseUrl.trim(),
 
       supabaseUrl: rawSupabaseUrl.trim(),
       authGoogleEnabled: rawGoogleEnabled,
@@ -63,7 +63,9 @@ class KcAppConfig {
     String relativePath, {
     Map<String, String>? queryParameters,
   }) {
-    final cleanSegment = relativePath.startsWith('/') ? relativePath : '/$relativePath';
+    final cleanSegment = relativePath.startsWith('/')
+        ? relativePath
+        : '/$relativePath';
     final base = apiV1BaseUri;
     return base.replace(
       path: '${base.path}$cleanSegment',

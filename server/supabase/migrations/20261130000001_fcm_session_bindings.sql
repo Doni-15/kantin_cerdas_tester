@@ -1,5 +1,8 @@
 -- QC-007/QC-008: scope Android FCM data to an acknowledged installation session.
 -- Legacy RPCs remain available to service_role only. The live worker claims bound deliveries.
+
+begin;
+
 alter table public.user_push_devices
   add column push_session_id uuid,
   add column push_session_started_at timestamptz,
@@ -283,3 +286,5 @@ grant execute on function
   public.kc_push_claim_bound_deliveries(integer, integer, integer, timestamptz),
   public.kc_push_complete_bound_delivery(uuid, text, text, text, integer, boolean, timestamptz, uuid, text, integer)
 to service_role;
+
+commit;

@@ -9,7 +9,9 @@ class KcStoredSession {
     final accessToken = (json['access_token'] as String?)?.trim() ?? '';
     final refreshToken = (json['refresh_token'] as String?)?.trim() ?? '';
     final expiresAtRaw = json['expires_at'] as String?;
-    final expiresAt = expiresAtRaw == null ? null : DateTime.tryParse(expiresAtRaw);
+    final expiresAt = expiresAtRaw == null
+        ? null
+        : DateTime.tryParse(expiresAtRaw);
 
     if (accessToken.isEmpty || refreshToken.isEmpty || expiresAt == null) {
       throw const FormatException('Data sesi tersimpan tidak valid.');

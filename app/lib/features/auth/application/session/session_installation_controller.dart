@@ -6,7 +6,6 @@ import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
 import 'package:kantin_cerdas/features/auth/data/models/auth_models.dart';
 import 'package:kantin_cerdas/features/auth/data/repositories/auth_repository.dart';
 
-
 class SessionInstallationController {
   SessionInstallationController({
     required this._readRef,
@@ -68,8 +67,10 @@ class SessionInstallationController {
     _sessionEpoch.beginSession(account.id);
 
     _state = AuthState.initial().copyWith(
-      registrationFullName: _state.registrationEmail?.toLowerCase() == account.email.toLowerCase()
-        ? _state.registrationFullName : null,
+      registrationFullName:
+          _state.registrationEmail?.toLowerCase() == account.email.toLowerCase()
+          ? _state.registrationFullName
+          : null,
 
       isInitializing: false,
       isSubmitting: false,
@@ -79,7 +80,9 @@ class SessionInstallationController {
       account: account,
       profilePhotoBytes: profilePhoto,
       usingGoogleDefaultPhoto: hasGoogleDefaultPhoto,
-      screen: account.profileComplete ? AuthScreen.authenticated : AuthScreen.registerStep2,
+      screen: account.profileComplete
+          ? AuthScreen.authenticated
+          : AuthScreen.registerStep2,
       errorMessage: null,
       statusMessage: null,
     );

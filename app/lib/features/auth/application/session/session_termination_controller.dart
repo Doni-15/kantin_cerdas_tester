@@ -98,7 +98,8 @@ class SessionTerminationController {
     _clearRefreshInFlight();
     _clearInstallEpoch();
     final generation = epoch.beginTermination();
-    bool ownsTermination() => epoch.current == generation && epoch.isTerminating;
+    bool ownsTermination() =>
+        epoch.current == generation && epoch.isTerminating;
     bool isCurrentSessionScope() {
       final current = _readRef();
       return current.mounted &&

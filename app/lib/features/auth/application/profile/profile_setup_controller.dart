@@ -11,7 +11,6 @@ import 'package:kantin_cerdas/features/auth/application/operations/auth_mutation
 import 'package:kantin_cerdas/features/auth/data/models/auth_models.dart';
 import 'package:kantin_cerdas/features/auth/data/repositories/auth_repository.dart';
 
-
 class ProfileSetupController {
   ProfileSetupController({
     required this._readRef,
@@ -56,7 +55,8 @@ class ProfileSetupController {
 
     final localBytes = _state.pendingPhotoBytes;
     final localMime = _state.pendingPhotoMimeType;
-    final canImportGoogle = _state.usingGoogleDefaultPhoto && currentAccount.googlePhoto != null;
+    final canImportGoogle =
+        _state.usingGoogleDefaultPhoto && currentAccount.googlePhoto != null;
 
     if (!currentAccount.hasPhoto && localBytes == null && !canImportGoogle) {
       _state = _state.copyWith(
@@ -84,8 +84,7 @@ class ProfileSetupController {
           bytes: localBytes,
           contentType: localMime,
         );
-      } 
-      else if (!currentAccount.hasPhoto && canImportGoogle) {
+      } else if (!currentAccount.hasPhoto && canImportGoogle) {
         uploadedPhoto = await _repository.importGoogleProfilePhoto(
           accessToken: activeSession.accessToken,
         );
@@ -95,8 +94,10 @@ class ProfileSetupController {
         return;
       }
 
-      if (currentAccount.displayName == null || currentAccount.displayName!.trim().isEmpty) {
-        final fallbackName = _state.registrationFullName ?? currentAccount.suggestedName;
+      if (currentAccount.displayName == null ||
+          currentAccount.displayName!.trim().isEmpty) {
+        final fallbackName =
+            _state.registrationFullName ?? currentAccount.suggestedName;
 
         if (fallbackName != null && fallbackName.trim().isNotEmpty) {
           await _repository.updateProfileName(
@@ -135,13 +136,13 @@ class ProfileSetupController {
 
       if (uploadedPhoto != null) {
         _ref
-          .read(kcAccountMediaCacheProvider)
-          .put(
-            envOrigin: _config.apiBaseUrl,
-            accountId: refreshedAccount.id,
-            resourceKey: 'profile_photo',
-            bytes: uploadedPhoto,
-          );
+            .read(kcAccountMediaCacheProvider)
+            .put(
+              envOrigin: _config.apiBaseUrl,
+              accountId: refreshedAccount.id,
+              resourceKey: 'profile_photo',
+              bytes: uploadedPhoto,
+            );
       }
 
       _state = _state.copyWith(
@@ -151,11 +152,14 @@ class ProfileSetupController {
         profilePhotoBytes: uploadedPhoto,
         pendingPhotoBytes: null,
         pendingPhotoMimeType: null,
-        screen: refreshedAccount.profileComplete ? AuthScreen.authenticated : AuthScreen.registerStep2,
-        errorMessage: refreshedAccount.profileComplete ? null : 'Lengkapi foto profil dan nama lengkap untuk melanjutkan.',
+        screen: refreshedAccount.profileComplete
+            ? AuthScreen.authenticated
+            : AuthScreen.registerStep2,
+        errorMessage: refreshedAccount.profileComplete
+            ? null
+            : 'Lengkapi foto profil dan nama lengkap untuk melanjutkan.',
       );
-    } 
-    on KcApiException catch (error) {
+    } on KcApiException catch (error) {
       if (!isCurrent() || _isLoggingOut) {
         return;
       }
@@ -164,18 +168,16 @@ class ProfileSetupController {
         isUploadingPhoto: false,
         errorMessage: error.safeUserMessage,
       );
-    } 
-    catch (_) {
+    } catch (_) {
       if (!isCurrent() || _isLoggingOut) {
         return;
       }
-      
+
       _state = _state.copyWith(
         isUploadingPhoto: false,
         errorMessage: 'Gagal menyimpan foto profil. Silakan coba lagi.',
       );
-    } 
-    finally {
+    } finally {
       if (_mutationGuard.owns(operation)) {
         if (_ref.mounted && !_isLoggingOut && _state.isUploadingPhoto) {
           _state = _state.copyWith(isUploadingPhoto: false);

@@ -1,10 +1,7 @@
 const Object _sentinel = Object();
 
 class RegistrationState {
-  const RegistrationState({
-    this.registrationFullName,
-    this.registrationEmail,
-  });
+  const RegistrationState({this.registrationFullName, this.registrationEmail});
 
   final String? registrationFullName;
   final String? registrationEmail;
@@ -15,10 +12,12 @@ class RegistrationState {
   }) {
     return RegistrationState(
       registrationFullName: identical(registrationFullName, _sentinel)
-        ? this.registrationFullName : registrationFullName as String?,
+          ? this.registrationFullName
+          : registrationFullName as String?,
 
       registrationEmail: identical(registrationEmail, _sentinel)
-        ? this.registrationEmail : registrationEmail as String?,
+          ? this.registrationEmail
+          : registrationEmail as String?,
     );
   }
 }

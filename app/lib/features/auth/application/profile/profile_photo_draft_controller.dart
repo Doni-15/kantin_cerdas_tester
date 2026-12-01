@@ -49,22 +49,22 @@ class ProfilePhotoDraftController {
       }
 
       if (picked != null) {
-        _selectLocalProfilePhoto(bytes: picked.bytes, mimeType: picked.mimeType);
+        _selectLocalProfilePhoto(
+          bytes: picked.bytes,
+          mimeType: picked.mimeType,
+        );
       }
-    } 
-    on FormatException catch (e) {
+    } on FormatException catch (e) {
       if (isCurrent() && !_isLoggingOut) {
         _state = _state.copyWith(errorMessage: e.message);
       }
-    } 
-    catch (_) {
+    } catch (_) {
       if (isCurrent() && !_isLoggingOut) {
         _state = _state.copyWith(
           errorMessage: 'Tidak dapat membaca foto. Pilih ulang foto profil.',
         );
       }
-    } 
-    finally {
+    } finally {
       if (_mutationGuard.owns(operation)) {
         if (_ref.mounted && !_isLoggingOut) {
           _state = _state.copyWith(isPickingPhoto: false);

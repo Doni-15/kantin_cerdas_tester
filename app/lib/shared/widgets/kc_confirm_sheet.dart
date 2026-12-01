@@ -55,11 +55,11 @@ class KcConfirmSheet extends StatelessWidget {
     final textTheme = theme.textTheme;
 
     final confirmStyle = isDestructive
-      ? FilledButton.styleFrom(
-          backgroundColor: colors.error,
-          foregroundColor: colors.onError,
-        )
-      : null;
+        ? FilledButton.styleFrom(
+            backgroundColor: colors.error,
+            foregroundColor: colors.onError,
+          )
+        : null;
 
     return SafeArea(
       top: false,
@@ -114,7 +114,7 @@ class KcConfirmSheet extends StatelessWidget {
                     constraints: const BoxConstraints(
                       minHeight: KcSizes.minimumTouchTarget,
                     ),
-                    
+
                     child: FilledButton(
                       style: confirmStyle,
                       onPressed: onConfirm,

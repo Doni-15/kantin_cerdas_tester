@@ -23,7 +23,8 @@ class AuthPlatform {
   AuthPlatform({Future<bool> Function(Uri)? openBrowser})
     : _openBrowser = openBrowser ?? _openExternal;
   final Future<bool> Function(Uri) _openBrowser;
-  static Future<bool> _openExternal(Uri uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
+  static Future<bool> _openExternal(Uri uri) =>
+      launchUrl(uri, mode: LaunchMode.externalApplication);
   static const _storage = FlutterSecureStorage();
   static final _queue = KcStorageQueue();
   static int _generation = 0;
@@ -96,7 +97,7 @@ class AuthPlatform {
       if (attempt['state'] != uri.queryParameters['kc_state']) return null;
       _acceptStoredAttempt = false;
       await _storage.delete(key: _pendingKey);
-      
+
       final age = DateTime.now().difference(
         DateTime.fromMillisecondsSinceEpoch(attempt['created'] as int),
       );

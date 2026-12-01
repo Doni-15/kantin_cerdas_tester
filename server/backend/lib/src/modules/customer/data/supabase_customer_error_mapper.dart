@@ -21,11 +21,12 @@ CustomerFailure mapCustomerPostgrestException(PostgrestException error) {
     'KC_IDEMPOTENCY_CONFLICT': CustomerFailureCode.idempotencyConflict,
     'KC_ORDER_NOT_FOUND': CustomerFailureCode.orderNotFound,
     'KC_INVALID_ORDER_TRANSITION': CustomerFailureCode.invalidOrderTransition,
-    'KC_APPLICATION_ALREADY_PENDING': CustomerFailureCode.applicationAlreadyPending,
+    'KC_APPLICATION_ALREADY_PENDING':
+        CustomerFailureCode.applicationAlreadyPending,
     'KC_INVALID_INPUT': CustomerFailureCode.invalidInput,
   };
   final code = matchPostgrestErrorToken(error, mapping);
   return code == null
-    ? const CustomerFailure(CustomerFailureCode.unavailable)
-    : CustomerFailure(code);
+      ? const CustomerFailure(CustomerFailureCode.unavailable)
+      : CustomerFailure(code);
 }

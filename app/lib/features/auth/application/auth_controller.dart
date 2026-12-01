@@ -60,7 +60,8 @@ class _AuthControllerCollaborators {
 /// Implementasi operasi Authentication didelegasikan kepada
 /// controller berdasarkan tanggung jawab masing-masing.
 class AuthController extends Notifier<AuthState> {
-  late final _AuthControllerCollaborators _collaborators = _createCollaborators();
+  late final _AuthControllerCollaborators _collaborators =
+      _createCollaborators();
 
   _AuthControllerCollaborators _createCollaborators() {
     final mutationGuard = AuthMutationGuard();
@@ -284,8 +285,7 @@ class AuthController extends Notifier<AuthState> {
   Future<void> login({required String email, required String password}) =>
       _collaborators.signIn.login(email: email, password: password);
 
-  Future<void> startGoogleLogin() =>
-      _collaborators.signIn.startGoogleLogin();
+  Future<void> startGoogleLogin() => _collaborators.signIn.startGoogleLogin();
 
   Future<void> handleGoogleCallback(Uri uri) =>
       _collaborators.signIn.handleGoogleCallback(uri);
@@ -351,10 +351,7 @@ class AuthController extends Notifier<AuthState> {
   // ============================================================
 
   Future<String?> changeAccountEmail(String currentPassword, String newEmail) =>
-      _collaborators.credentials.changeAccountEmail(
-        currentPassword,
-        newEmail,
-      );
+      _collaborators.credentials.changeAccountEmail(currentPassword, newEmail);
 
   Future<String?> changeAccountPassword(
     String currentPassword,

@@ -75,9 +75,7 @@ class EmailVerificationController {
         isCurrent: isCurrent,
         persist: true,
       );
-
-    } 
-    on KcApiException catch (error) {
+    } on KcApiException catch (error) {
       if (!isCurrent()) return;
 
       _state = _state.copyWith(
@@ -85,16 +83,14 @@ class EmailVerificationController {
         screen: AuthScreen.verifyEmail,
         errorMessage: error.safeUserMessage,
       );
-    } 
-    catch (_) {
+    } catch (_) {
       if (!isCurrent()) return;
 
       _state = _state.copyWith(
         isCheckingVerification: false,
         errorMessage: 'Gagal memverifikasi tautan email. Coba lagi.',
       );
-    } 
-    finally {
+    } finally {
       _mutationGuard.release(operation);
     }
   }
@@ -141,7 +137,7 @@ class EmailVerificationController {
         _state = _state.copyWith(
           isCheckingVerification: false,
           statusMessage:
-            'Buka tautan verifikasi dari email kamu. Jika sudah memverifikasi di perangkat lain, masuk kembali untuk memeriksa akun.',
+              'Buka tautan verifikasi dari email kamu. Jika sudah memverifikasi di perangkat lain, masuk kembali untuk memeriksa akun.',
         );
         return;
       }
@@ -151,8 +147,10 @@ class EmailVerificationController {
         return;
       }
 
-      final expected = _state.pendingVerificationEmail ?? _state.registrationEmail;
-      if (expected == null || expected.toLowerCase() != account.email.toLowerCase()) {
+      final expected =
+          _state.pendingVerificationEmail ?? _state.registrationEmail;
+      if (expected == null ||
+          expected.toLowerCase() != account.email.toLowerCase()) {
         _state = _state.copyWith(
           isCheckingVerification: false,
           statusMessage: 'Masuk dengan akun yang baru kamu verifikasi.',
@@ -172,32 +170,29 @@ class EmailVerificationController {
         isCurrent: isCurrent,
         persist: false,
       );
-
-    } 
-    on KcApiException catch (error) {
+    } on KcApiException catch (error) {
       if (!isCurrent()) return;
 
       _state = _state.copyWith(
         isCheckingVerification: false,
         errorMessage: error.safeUserMessage,
       );
-    } 
-    catch (_) {
+    } catch (_) {
       if (!isCurrent()) return;
 
       _state = _state.copyWith(
         isCheckingVerification: false,
         errorMessage: 'Tidak dapat memeriksa status verifikasi saat ini.',
       );
-    } 
-    finally {
+    } finally {
       _mutationGuard.release(operation);
     }
   }
 
   /// Mengirim ulang tautan verifikasi email melalui `POST /v1/auth/verify-email/resend`.
   Future<void> resendVerificationEmail() async {
-    final targetEmail = _state.pendingVerificationEmail ?? _state.registrationEmail ?? '';
+    final targetEmail =
+        _state.pendingVerificationEmail ?? _state.registrationEmail ?? '';
 
     if (_mutationInFlight || _isLoggingOut || targetEmail.isEmpty) return;
     final operation = _mutationGuard.begin();
@@ -220,24 +215,20 @@ class EmailVerificationController {
         isResendingVerification: false,
         statusMessage: 'Tautan verifikasi baru telah dikirim ulang.',
       );
-    } 
-    on KcApiException catch (error) {
+    } on KcApiException catch (error) {
       if (!isCurrent()) return;
 
       _state = _state.copyWith(
         isResendingVerification: false,
         errorMessage: error.safeUserMessage,
       );
-
-    } 
-    catch (_) {
+    } catch (_) {
       if (!isCurrent()) return;
       _state = _state.copyWith(
         isResendingVerification: false,
         errorMessage: 'Gagal mengirim ulang email verifikasi.',
       );
-    } 
-    finally {
+    } finally {
       _mutationGuard.release(operation);
     }
   }

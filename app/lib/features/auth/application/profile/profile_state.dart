@@ -29,18 +29,22 @@ class ProfileState {
   }) {
     return ProfileState(
       profilePhotoBytes: identical(profilePhotoBytes, _sentinel)
-        ? this.profilePhotoBytes : profilePhotoBytes as Uint8List?,
+          ? this.profilePhotoBytes
+          : profilePhotoBytes as Uint8List?,
 
       isPickingPhoto: isPickingPhoto ?? this.isPickingPhoto,
       isUploadingPhoto: isUploadingPhoto ?? this.isUploadingPhoto,
 
       pendingPhotoBytes: identical(pendingPhotoBytes, _sentinel)
-        ? this.pendingPhotoBytes : pendingPhotoBytes as Uint8List?,
+          ? this.pendingPhotoBytes
+          : pendingPhotoBytes as Uint8List?,
 
       pendingPhotoMimeType: identical(pendingPhotoMimeType, _sentinel)
-        ? this.pendingPhotoMimeType : pendingPhotoMimeType as String?,
+          ? this.pendingPhotoMimeType
+          : pendingPhotoMimeType as String?,
 
-      usingGoogleDefaultPhoto: usingGoogleDefaultPhoto ?? this.usingGoogleDefaultPhoto,
+      usingGoogleDefaultPhoto:
+          usingGoogleDefaultPhoto ?? this.usingGoogleDefaultPhoto,
     );
   }
 }

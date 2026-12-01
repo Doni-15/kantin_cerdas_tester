@@ -17,9 +17,10 @@ class SignInState {
   }) {
     return SignInState(
       isGoogleSubmitting: isGoogleSubmitting ?? this.isGoogleSubmitting,
-      
+
       inactiveAccountNotice: identical(inactiveAccountNotice, _sentinel)
-        ? this.inactiveAccountNotice : inactiveAccountNotice as AccountInactiveNotice?,
+          ? this.inactiveAccountNotice
+          : inactiveAccountNotice as AccountInactiveNotice?,
     );
   }
 }

@@ -117,7 +117,7 @@ class KcCheckoutActionBar extends StatelessWidget {
                 ),
 
                 const SizedBox(height: KcSpacing.sm),
-                
+
                 KcPrimaryButton(
                   label: actionLabel,
                   loadingLabel: loadingLabel,

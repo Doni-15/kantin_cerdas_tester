@@ -23,7 +23,7 @@ class RegistrationController {
 
   AuthState get _state => _readState();
   set _state(AuthState value) => _writeState(value);
-  
+
   AuthRepository get _repository => _ref.read(authRepositoryProvider);
   KcSessionEpoch get _sessionEpoch => _ref.read(kcSessionEpochProvider);
   bool get _mutationInFlight => _mutationGuard.mutationInFlight;

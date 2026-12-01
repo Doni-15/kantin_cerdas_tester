@@ -2,9 +2,18 @@ abstract final class KcFormatters {
   static const Duration _wibOffset = Duration(hours: 7);
 
   static const List<String> _indonesianShortMonths = <String>[
-    'Jan', 'Feb', 'Mar', 'Apr', 'Mei',
-    'Jun', 'Jul', 'Agu', 'Sep', 'Okt',
-    'Nov', 'Des',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
   ];
 
   static String idr(int amount) {
@@ -19,7 +28,7 @@ abstract final class KcFormatters {
       }
       buffer.write(digits[i]);
     }
-    
+
     return '${isNegative ? '-' : ''}Rp$buffer';
   }
 

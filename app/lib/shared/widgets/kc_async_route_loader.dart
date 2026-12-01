@@ -22,7 +22,8 @@ class KcAsyncRouteLoader<T> extends ConsumerStatefulWidget {
   builder;
 
   @override
-  ConsumerState<KcAsyncRouteLoader<T>> createState() => _KcAsyncRouteLoaderState<T>();
+  ConsumerState<KcAsyncRouteLoader<T>> createState() =>
+      _KcAsyncRouteLoaderState<T>();
 }
 
 class _KcAsyncRouteLoaderState<T> extends ConsumerState<KcAsyncRouteLoader<T>> {
@@ -53,7 +54,9 @@ class _KcAsyncRouteLoaderState<T> extends ConsumerState<KcAsyncRouteLoader<T>> {
 
     try {
       final result = await widget.load();
-      if (!mounted || seq != _fetchSeq || !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
+      if (!mounted ||
+          seq != _fetchSeq ||
+          !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
         return;
       }
 
@@ -61,10 +64,10 @@ class _KcAsyncRouteLoaderState<T> extends ConsumerState<KcAsyncRouteLoader<T>> {
         _data = result;
         _loading = false;
       });
-
-    } 
-    on KcApiException catch (error) {
-      if (!mounted || seq != _fetchSeq || !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
+    } on KcApiException catch (error) {
+      if (!mounted ||
+          seq != _fetchSeq ||
+          !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
         return;
       }
 
@@ -72,10 +75,10 @@ class _KcAsyncRouteLoaderState<T> extends ConsumerState<KcAsyncRouteLoader<T>> {
         _error = error.safeUserMessage;
         _loading = false;
       });
-
-    } 
-    catch (_) {
-      if (!mounted || seq != _fetchSeq || !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
+    } catch (_) {
+      if (!mounted ||
+          seq != _fetchSeq ||
+          !ref.read(kcSessionEpochProvider).isValid(capturedEpoch)) {
         return;
       }
 
@@ -107,7 +110,7 @@ class _KcAsyncRouteLoaderState<T> extends ConsumerState<KcAsyncRouteLoader<T>> {
         ),
       );
     }
-    
+
     return widget.builder(context, _data as T, _fetch);
   }
 }

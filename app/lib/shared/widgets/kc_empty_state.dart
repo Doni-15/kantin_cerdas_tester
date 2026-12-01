@@ -10,11 +10,10 @@ class KcEmptyState extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.iconSemanticLabel,
-  }) 
-  : assert(
-    (actionLabel == null) == (onAction == null),
-    'actionLabel dan onAction harus diisi bersamaan atau keduanya null.',
-  );
+  }) : assert(
+         (actionLabel == null) == (onAction == null),
+         'actionLabel dan onAction harus diisi bersamaan atau keduanya null.',
+       );
 
   final IconData icon;
   final String title;
@@ -78,7 +77,7 @@ class KcEmptyState extends StatelessWidget {
                 constraints: const BoxConstraints(
                   minHeight: KcSizes.minimumTouchTarget,
                 ),
-                
+
                 child: OutlinedButton(
                   onPressed: onAction,
                   child: Text(actionLabel!),

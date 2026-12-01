@@ -19,10 +19,13 @@ class PasswordRecoveryState {
     Object? activeResetTokenHash = _sentinel,
   }) {
     return PasswordRecoveryState(
-      forgotPasswordSubmitted: forgotPasswordSubmitted ?? this.forgotPasswordSubmitted,
-      resetPasswordViewState: resetPasswordViewState ?? this.resetPasswordViewState,
+      forgotPasswordSubmitted:
+          forgotPasswordSubmitted ?? this.forgotPasswordSubmitted,
+      resetPasswordViewState:
+          resetPasswordViewState ?? this.resetPasswordViewState,
       activeResetTokenHash: identical(activeResetTokenHash, _sentinel)
-        ? this.activeResetTokenHash : activeResetTokenHash as String?,
+          ? this.activeResetTokenHash
+          : activeResetTokenHash as String?,
     );
   }
 }

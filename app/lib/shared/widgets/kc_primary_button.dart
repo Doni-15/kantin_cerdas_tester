@@ -51,8 +51,7 @@ class KcPrimaryButton extends StatelessWidget {
           ],
         ),
       );
-    } 
-    else if (icon != null) {
+    } else if (icon != null) {
       child = Row(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
@@ -60,7 +59,7 @@ class KcPrimaryButton extends StatelessWidget {
         children: [
           Icon(icon, size: 20),
           const SizedBox(width: KcSpacing.xs),
-          
+
           Flexible(
             child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
           ),

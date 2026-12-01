@@ -17,11 +17,14 @@ class EmailVerificationState {
     Object? pendingVerificationEmail = _sentinel,
   }) {
     return EmailVerificationState(
-      isCheckingVerification: isCheckingVerification ?? this.isCheckingVerification,
-      isResendingVerification: isResendingVerification ?? this.isResendingVerification,
-      
+      isCheckingVerification:
+          isCheckingVerification ?? this.isCheckingVerification,
+      isResendingVerification:
+          isResendingVerification ?? this.isResendingVerification,
+
       pendingVerificationEmail: identical(pendingVerificationEmail, _sentinel)
-        ? this.pendingVerificationEmail : pendingVerificationEmail as String?,
+          ? this.pendingVerificationEmail
+          : pendingVerificationEmail as String?,
     );
   }
 }

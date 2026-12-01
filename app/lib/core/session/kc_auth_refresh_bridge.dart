@@ -1,9 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-typedef KcUnauthorizedRefreshHandler = Future<String?> Function({
-  required String failedBearerToken,
-  required int expectedEpoch,
-});
+typedef KcUnauthorizedRefreshHandler =
+    Future<String?> Function({
+      required String failedBearerToken,
+      required int expectedEpoch,
+    });
 
 class KcAuthRefreshBridge {
   KcUnauthorizedRefreshHandler? _handler;

@@ -12,7 +12,8 @@ class KcAccountMediaCache {
   final int maxEntries;
   final int maxTotalBytes;
   final int maxEntryBytes;
-  final LinkedHashMap<String, Uint8List> _entries = LinkedHashMap<String, Uint8List>();
+  final LinkedHashMap<String, Uint8List> _entries =
+      LinkedHashMap<String, Uint8List>();
   int _totalBytes = 0;
   int get entryCount => _entries.length;
   int get totalBytes => _totalBytes;

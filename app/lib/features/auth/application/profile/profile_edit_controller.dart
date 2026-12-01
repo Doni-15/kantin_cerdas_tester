@@ -41,7 +41,10 @@ class ProfileEditController {
     final session = _state.session;
     final account = _state.account;
 
-    if (_mutationInFlight || _isLoggingOut || session == null || account == null) {
+    if (_mutationInFlight ||
+        _isLoggingOut ||
+        session == null ||
+        account == null) {
       return;
     }
 
@@ -67,13 +70,13 @@ class ProfileEditController {
         }
 
         _ref
-          .read(kcAccountMediaCacheProvider)
-          .put(
-            envOrigin: _config.apiBaseUrl,
-            accountId: account.id,
-            resourceKey: 'profile_photo',
-            bytes: saved,
-          );
+            .read(kcAccountMediaCacheProvider)
+            .put(
+              envOrigin: _config.apiBaseUrl,
+              accountId: account.id,
+              resourceKey: 'profile_photo',
+              bytes: saved,
+            );
 
         _state = _state.copyWith(
           profilePhotoBytes: saved,
@@ -86,11 +89,11 @@ class ProfileEditController {
       final currentToken = _state.session!.accessToken;
 
       final updated = name.trim() != account.displayName
-        ? await _repository.updateProfileName(
-            accessToken: currentToken,
-            displayName: name.trim(),
-          )
-        : await _repository.getMe(accessToken: currentToken);
+          ? await _repository.updateProfileName(
+              accessToken: currentToken,
+              displayName: name.trim(),
+            )
+          : await _repository.getMe(accessToken: currentToken);
 
       if (!isCurrent() || _isLoggingOut) {
         return;
@@ -98,13 +101,16 @@ class ProfileEditController {
 
       if (updated.id != account.id) throw KcApiException.invalidResponse();
 
-      if (updated.role != account.role || updated.profileComplete != account.profileComplete) {
+      if (updated.role != account.role ||
+          updated.profileComplete != account.profileComplete) {
         _clearPreviousBearer();
         _sessionEpoch.beginSession(updated.id);
       }
 
       _state = _state.copyWith(
-        screen: updated.profileComplete ? AuthScreen.authenticated : AuthScreen.registerStep2,
+        screen: updated.profileComplete
+            ? AuthScreen.authenticated
+            : AuthScreen.registerStep2,
         isUploadingPhoto: false,
         account: updated,
         session: AuthSessionDto(
@@ -114,20 +120,17 @@ class ProfileEditController {
           account: updated,
         ),
       );
-    } 
-    on KcApiException catch (e) {
+    } on KcApiException catch (e) {
       if (isCurrent() && !_isLoggingOut) {
         _state = _state.copyWith(errorMessage: e.safeUserMessage);
       }
-    } 
-    catch (_) {
+    } catch (_) {
       if (isCurrent() && !_isLoggingOut) {
         _state = _state.copyWith(
           errorMessage: 'Gagal menyimpan profil. Coba lagi.',
         );
       }
-    } 
-    finally {
+    } finally {
       if (_mutationGuard.owns(operation)) {
         if (_ref.mounted && !_isLoggingOut && _state.isUploadingPhoto) {
           _state = _state.copyWith(isUploadingPhoto: false);

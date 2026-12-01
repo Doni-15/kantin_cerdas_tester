@@ -319,15 +319,17 @@ jobs:
           test "$uid" != "0"
           docker run --rm --entrypoint sh kantin-cerdas-ci -ec 'test ! -e /app/.env'
 
-          docker run --detach --rm --name kantin-cerdas-ci \
+          trap 'docker rm -f kantin-cerdas-ci >/dev/null 2>&1 || true' EXIT
+
+          docker run --detach --name kantin-cerdas-ci \
             -p 127.0.0.1:18080:18080 \
             -e PORT=18080 \
             -e APP_ENV=staging \
             -e APP_DEBUG=false \
             -e SUPABASE_URL=https://aaaaaaaaaaaaaaaaaaaa.supabase.co \
             -e SUPABASE_PROJECT_REF=aaaaaaaaaaaaaaaaaaaa \
-            -e SUPABASE_PUBLISHABLE_KEY=e30.e30.e30 \
-            -e SUPABASE_SECRET_KEY=e30.e30.e30 \
+            -e SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_dummy \
+            -e SUPABASE_SECRET_KEY=sb_secret_ci_dummy \
             -e AUTH_JWT_AUDIENCE=authenticated \
             -e AUTH_JWT_ALLOWED_ALGORITHMS=ES256 \
             -e SECURITY_ALLOWED_HOSTS=kantin-ci.up.railway.app,healthcheck.railway.app \
@@ -337,7 +339,6 @@ jobs:
             -e FCM_ENABLED=false \
             -e FCM_WORKER_ENABLED=false \
             kantin-cerdas-ci
-          trap 'docker stop kantin-cerdas-ci >/dev/null 2>&1 || true' EXIT
 
           ready=false
           for _ in $(seq 1 30); do

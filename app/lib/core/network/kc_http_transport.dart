@@ -88,15 +88,12 @@ class IoKcHttpTransport implements KcHttpTransport {
           bodyBytes: chunks.takeBytes(),
         );
       }().timeout(timeout);
-
-    } 
-    on TimeoutException {
+    } on TimeoutException {
       expired = true;
       try {
         activeRequest?.abort();
       } catch (_) {}
       throw KcApiException.timeout();
-      
     } on SocketException {
       throw KcApiException.network();
     } on HandshakeException {

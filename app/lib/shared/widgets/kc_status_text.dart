@@ -39,10 +39,7 @@ class KcStatusText extends StatelessWidget {
         statusColors.processingContainer,
       ),
 
-      KcStatusTone.ready => (
-        statusColors.ready, 
-        statusColors.readyContainer
-      ),
+      KcStatusTone.ready => (statusColors.ready, statusColors.readyContainer),
 
       KcStatusTone.completed => (
         statusColors.completed,
@@ -59,15 +56,9 @@ class KcStatusText extends StatelessWidget {
         statusColors.warningContainer,
       ),
 
-      KcStatusTone.info => (
-        statusColors.info, 
-        statusColors.infoContainer
-      ),
+      KcStatusTone.info => (statusColors.info, statusColors.infoContainer),
 
-      KcStatusTone.error => (
-        colors.onErrorContainer, 
-        colors.errorContainer
-      ),
+      KcStatusTone.error => (colors.onErrorContainer, colors.errorContainer),
     };
 
     return Semantics(
@@ -90,7 +81,7 @@ class KcStatusText extends StatelessWidget {
               Icon(icon, size: 16, color: foreground),
               const SizedBox(width: KcSpacing.xs / 2),
             ],
-            
+
             Flexible(
               child: Text(
                 label,

@@ -21,9 +21,9 @@ enum KcOrderStatus {
   bool get showsBarcode => this == KcOrderStatus.siapDiambil;
 
   bool get showsReason =>
-    this == KcOrderStatus.ditolak ||
-    this == KcOrderStatus.gagalDipenuhi ||
-    this == KcOrderStatus.gagalDiambil;
+      this == KcOrderStatus.ditolak ||
+      this == KcOrderStatus.gagalDipenuhi ||
+      this == KcOrderStatus.gagalDiambil;
 
   KcStatusTone get statusTone => switch (this) {
     KcOrderStatus.menungguKonfirmasi => KcStatusTone.waiting,
