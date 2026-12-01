@@ -1,0 +1,174 @@
+name: Kantin Cerdas APK Distribution (Tester)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: 'Android versionCode (must exceed all previously distributed builds; first: 3)'
+        required: true
+        type: string
+        default: '3'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-distribution-tester
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: '3.44.9'
+  BUILD_NAME: '2.0.0'
+  BUILD_NUMBER: ${{ inputs.build_number }}
+
+jobs:
+  gate:
+    name: Verify trusted main and successful CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Verify exact commit and build number
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'Doni-15/kantin_cerdas_tester'
+          test "$GITHUB_REF" = 'refs/heads/main'
+          [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]]
+          (( BUILD_NUMBER > 2 && BUILD_NUMBER <= 2100000000 ))
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$GITHUB_SHA"
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1")
+          jq -e --arg sha "$GITHUB_SHA" '.workflow_runs[0] | .head_sha == $sha and .status == "completed" and .conclusion == "success"' <<< "$run"
+          run_id=$(jq -r '.workflow_runs[0].id' <<< "$run")
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?filter=latest&per_page=100" | jq -e '.jobs | any(.name == "CI Required Gate" and .conclusion == "success")'
+
+  build:
+    name: Build and verify signed tester APK
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: apk-tester
+    permissions:
+      contents: read
+    env:
+      API_BASE_URL: ${{ vars.API_BASE_URL }}
+      AUTH_EMAIL_LINK_HOST: ${{ vars.AUTH_EMAIL_LINK_HOST }}
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      EXPECTED_CERT_SHA256: ${{ vars.KC_RELEASE_CERT_SHA256 }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: false
+      - name: Prepare Android tools and dependencies
+        working-directory: app
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          flutter config --jdk-dir="$JAVA_HOME"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          flutter pub get --enforce-lockfile
+      - name: Validate public tester configuration
+        run: |
+          set -euo pipefail
+          test "$API_BASE_URL" = "https://$AUTH_EMAIL_LINK_HOST"
+          [[ "$AUTH_EMAIL_LINK_HOST" =~ ^[a-z0-9-]+\.up\.railway\.app$ ]]
+          [[ "$SUPABASE_URL" =~ ^https://[a-z0-9]{20}\.supabase\.co$ ]]
+          [[ "$EXPECTED_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          curl --fail --silent --show-error --max-time 20 "$API_BASE_URL/v1/health" \
+            | jq -e --arg version "$BUILD_NAME" '.success == true and .data.status == "ok" and .data.environment == "staging" and .data.version == $version'
+      - name: Build APK with existing distribution key
+        working-directory: app
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KC_RELEASE_KEYSTORE_BASE64 }}
+          KC_RELEASE_STORE_PASSWORD: ${{ secrets.KC_RELEASE_STORE_PASSWORD }}
+          KC_RELEASE_KEY_ALIAS: ${{ vars.KC_RELEASE_KEY_ALIAS }}
+          KC_RELEASE_KEY_PASSWORD: ${{ secrets.KC_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$KEYSTORE_BASE64"
+          test -n "$KC_RELEASE_STORE_PASSWORD"
+          test -n "$KC_RELEASE_KEY_ALIAS"
+          test -n "$KC_RELEASE_KEY_PASSWORD"
+          signing_dir=$(mktemp -d "$RUNNER_TEMP/signing.XXXXXX")
+          trap 'rm -rf "$signing_dir"' EXIT
+          export KC_RELEASE_STORE_FILE="$signing_dir/release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KC_RELEASE_STORE_FILE"
+          unset KEYSTORE_BASE64
+          flutter build apk --release --no-pub \
+            --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" \
+            --dart-define="API_BASE_URL=$API_BASE_URL" \
+            --dart-define="AUTH_EMAIL_LINK_HOST=$AUTH_EMAIL_LINK_HOST" \
+            --dart-define="SUPABASE_URL=$SUPABASE_URL" \
+            --dart-define=AUTH_GOOGLE_ENABLED=true \
+            --dart-define=KC_LOCAL_QA=false \
+            --dart-define=KC_FCM_ENABLED=false
+      - name: Verify signature, package, version, manifest and checksum
+        working-directory: app
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          signature=$(apksigner verify --print-certs "$apk")
+          grep -Fx "Signer #1 certificate SHA-256 digest: $EXPECTED_CERT_SHA256" <<< "$signature"
+          test "$(grep -Ec '^Signer #[0-9]+ certificate SHA-256 digest:' <<< "$signature")" = 1
+          test "$(apkanalyzer manifest application-id "$apk")" = 'id.kantincerdas.app'
+          test "$(apkanalyzer manifest version-name "$apk")" = "$BUILD_NAME"
+          test "$(apkanalyzer manifest version-code "$apk")" = "$BUILD_NUMBER"
+          apkanalyzer manifest print "$apk" > "$RUNNER_TEMP/distribution-manifest.xml"
+          grep -F "android:host=\"$AUTH_EMAIL_LINK_HOST\"" "$RUNNER_TEMP/distribution-manifest.xml"
+          grep -F 'android:scheme="id.kantincerdas.oauth"' "$RUNNER_TEMP/distribution-manifest.xml"
+          for path in /auth/verify-email /auth/reset-password /auth/change-email; do
+            grep -F "android:path=\"$path\"" "$RUNNER_TEMP/distribution-manifest.xml"
+          done
+          mkdir -p "$RUNNER_TEMP/apk-distribution"
+          cp "$apk" "$RUNNER_TEMP/apk-distribution/kantin-cerdas-tester-$BUILD_NAME-$BUILD_NUMBER.apk"
+          cd "$RUNNER_TEMP/apk-distribution"
+          sha256sum ./*.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tester-signed-apk
+          path: ${{ runner.temp }}/apk-distribution/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish QA prerelease
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: tester-signed-apk
+          path: distribution
+      - name: Publish APK and checksum
+        working-directory: distribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS.txt
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$GITHUB_SHA"
+          tag="qa-v$BUILD_NAME-build-$BUILD_NUMBER"
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" | jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)'
+          gh release create "$tag" "kantin-cerdas-tester-$BUILD_NAME-$BUILD_NUMBER.apk" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Kantin Cerdas $BUILD_NAME — QA build $BUILD_NUMBER" \
+            --notes "Tester staging only. FCM and external Gemini remain disabled on the current tester configuration. Physical-device QA and outstanding findings are not yet closed. Source: $GITHUB_SHA. Verify APK using SHA256SUMS.txt."
