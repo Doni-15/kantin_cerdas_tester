@@ -16,8 +16,13 @@ void main() {
   late StreamSubscription<String> stdoutSubscription;
   late StreamSubscription<String> stderrSubscription;
   late Uri origin;
+  final testFingerprint = List.filled(32, 'AB').join(':');
+  late List<String> serverLogs;
+  late Completer<void> fallbackLogged;
 
   setUp(() async {
+    serverLogs = <String>[];
+    fallbackLogged = Completer<void>();
     final scratch = await Directory('.dart_tool').createTemp('shelf-test-');
     addTearDown(() => scratch.delete(recursive: true));
     final serverReady = Completer<int>();
@@ -27,7 +32,11 @@ void main() {
       ['--packages=$packages', entrypoint],
       workingDirectory: scratch.absolute.path,
       environment: validEnvironment(
-        overrides: {'SERVER_HOST': bindAddress, 'SERVER_PORT': '0'},
+        overrides: {
+          'SERVER_HOST': bindAddress,
+          'SERVER_PORT': '0',
+          'AUTH_ANDROID_CERT_SHA256_FINGERPRINTS': testFingerprint,
+        },
       ),
       includeParentEnvironment: false,
     );
@@ -38,6 +47,12 @@ void main() {
         .transform(const LineSplitter())
         .listen((line) {
           print('[SERVER] $line');
+
+          serverLogs.add(line);
+          if (line.contains('GET /auth/change-email') &&
+              !fallbackLogged.isCompleted) {
+            fallbackLogged.complete();
+          }
 
           final value = portLine.firstMatch(line)?.group(1);
           if (value != null && !serverReady.isCompleted) {
@@ -51,6 +66,7 @@ void main() {
         .transform(const LineSplitter())
         .listen((line) {
           print('[SERVER ERROR] $line');
+          serverLogs.add(line);
         });
 
     final port = await serverReady.future.timeout(
@@ -71,6 +87,100 @@ void main() {
     await stdoutSubscription.cancel();
     await stderrSubscription.cancel();
   });
+
+  test('Digital Asset Links works through the HTTP pipeline', () async {
+    final client = Client();
+    addTearDown(client.close);
+
+    final request = Request(
+      'GET',
+      origin.resolve('/.well-known/assetlinks.json'),
+    )..followRedirects = false;
+
+    final response = await Response.fromStream(await client.send(request));
+
+    expect(response.statusCode, 200);
+    expect(response.headers['content-type'], startsWith('application/json'));
+    expect(response.headers['location'], isNull);
+    expect(response.headers['cache-control'], 'no-store');
+    expect(response.headers['x-content-type-options'], 'nosniff');
+
+    expect(jsonDecode(response.body), [
+      {
+        'relation': ['delegate_permission/common.handle_all_urls'],
+        'target': {
+          'namespace': 'android_app',
+          'package_name': 'id.kantincerdas.app',
+          'sha256_cert_fingerprints': [testFingerprint],
+        },
+      },
+    ]);
+  });
+
+  test(
+    'Authentication fallback preserves security through HTTP pipeline',
+    () async {
+      const syntheticToken = 'synthetic-integration-token';
+
+      const paths = {
+        '/auth/verify-email': 'Verifikasi alamat email',
+        '/auth/reset-password': 'Reset password',
+        '/auth/change-email': 'Konfirmasi perubahan email',
+      };
+
+      final client = Client();
+      addTearDown(client.close);
+
+      for (final entry in paths.entries) {
+        final uri = origin
+            .resolve(entry.key)
+            .replace(queryParameters: {'token_hash': syntheticToken});
+
+        final request = Request('GET', uri)..followRedirects = false;
+
+        final response = await Response.fromStream(await client.send(request));
+
+        expect(response.statusCode, 200);
+        expect(response.headers['location'], isNull);
+        expect(response.headers['content-type'], startsWith('text/html'));
+
+        expect(response.headers['cache-control'], 'no-store');
+        expect(response.headers['referrer-policy'], 'no-referrer');
+        expect(response.headers['x-frame-options'], 'DENY');
+        expect(response.headers['x-content-type-options'], 'nosniff');
+
+        final csp = response.headers['content-security-policy'];
+
+        expect(csp, contains("frame-ancestors 'self'"));
+        expect(csp, contains("frame-ancestors 'none'"));
+        expect(csp, contains("default-src 'none'"));
+        expect(csp, contains("base-uri 'none'"));
+        expect(csp, contains("form-action 'none'"));
+
+        expect(response.body, contains(entry.value));
+        expect(response.body, isNot(contains(syntheticToken)));
+        expect(
+          response.headers.values.join(' '),
+          isNot(contains(syntheticToken)),
+        );
+      }
+
+      await fallbackLogged.future.timeout(const Duration(seconds: 5));
+
+      final capturedLogs = serverLogs.join('\n');
+
+      for (final path in paths.keys) {
+        expect(capturedLogs, contains('GET $path'));
+      }
+
+      expect(capturedLogs, isNot(contains(syntheticToken)));
+      expect(capturedLogs, isNot(contains('token_hash')));
+
+      final healthResponse = await get(origin.resolve('/v1/health'));
+
+      expect(healthResponse.statusCode, 200);
+    },
+  );
 
   test('Health endpoint returns application status', () async {
     final response = await get(origin.resolve('/v1/health'));

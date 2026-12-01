@@ -1,5 +1,6 @@
 import 'package:kantin_cerdas_backend/src/core/config/app_config.dart';
 import 'package:kantin_cerdas_backend/src/core/http/api_response.dart';
+import 'package:kantin_cerdas_backend/src/modules/auth/presentation/auth_link_routes.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
@@ -35,6 +36,11 @@ Router buildRouter(
       },
     );
   });
+
+  registerAuthLinkRoutes(
+    router,
+    certificateFingerprints: config.auth.androidCertSha256Fingerprints,
+  );
 
   router.mount('$apiPrefix/auth/', authHandler);
   router.mount('$apiPrefix/catalog/', catalogHandler);

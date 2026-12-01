@@ -14,6 +14,7 @@ class AuthConfig {
     required this.googleEnabled,
     required this.googleProductionVerified,
     required this.recoveryLinkTtlSeconds,
+    required this.androidCertSha256Fingerprints,
   });
 
   final Uri jwksUrl;
@@ -27,6 +28,7 @@ class AuthConfig {
   final bool googleEnabled;
   final bool googleProductionVerified;
   final int recoveryLinkTtlSeconds;
+  final List<String> androidCertSha256Fingerprints;
 
   factory AuthConfig.fromEnv(
     EnvConfig env, {
@@ -54,6 +56,9 @@ class AuthConfig {
     );
 
     return AuthConfig._(
+      androidCertSha256Fingerprints: _readAndroidCertSha256Fingerprints(
+        env['AUTH_ANDROID_CERT_SHA256_FINGERPRINTS'],
+      ),
       jwksUrl: jwksUrl,
       issuer: issuer,
       audience: audience,
@@ -98,6 +103,37 @@ class AuthConfig {
         max: 86400,
       ),
     );
+  }
+
+  static List<String> _readAndroidCertSha256Fingerprints(String? rawValue) {
+    if (rawValue == null || rawValue.trim().isEmpty) {
+      return const <String>[];
+    }
+
+    final fingerprints = rawValue
+        .split(',')
+        .map((value) => value.trim().toUpperCase())
+        .toList();
+
+    final pattern = RegExp(r'^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$');
+
+    for (final fingerprint in fingerprints) {
+      if (!pattern.hasMatch(fingerprint)) {
+        throw const FormatException(
+          'AUTH_ANDROID_CERT_SHA256_FINGERPRINTS '
+          'mengandung fingerprint SHA-256 yang tidak valid.',
+        );
+      }
+    }
+
+    if (fingerprints.toSet().length != fingerprints.length) {
+      throw const FormatException(
+        'AUTH_ANDROID_CERT_SHA256_FINGERPRINTS '
+        'tidak boleh berisi duplikasi.',
+      );
+    }
+
+    return List<String>.unmodifiable(fingerprints);
   }
 
   static String? _readWebOrigin(EnvConfig env) {

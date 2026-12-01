@@ -12,6 +12,91 @@ void main() {
   };
 
   group('AuthConfig', () {
+    group('Android certificate fingerprints', () {
+      const envKey = 'AUTH_ANDROID_CERT_SHA256_FINGERPRINTS';
+
+      final fingerprintA = List.filled(32, 'AB').join(':');
+      final fingerprintB = List.filled(32, 'CD').join(':');
+
+      AuthConfig readConfig(String value) {
+        return AuthConfig.fromEnv(
+          EnvConfig.fromMap({...validValues, envKey: value}),
+        );
+      }
+
+      test('defaults to an empty list when not configured', () {
+        final config = AuthConfig.fromEnv(EnvConfig.fromMap(validValues));
+
+        expect(config.androidCertSha256Fingerprints, isEmpty);
+      });
+
+      test('accepts an empty or whitespace-only value', () {
+        for (final value in ['', '   ']) {
+          expect(readConfig(value).androidCertSha256Fingerprints, isEmpty);
+        }
+      });
+
+      test('accepts a valid SHA-256 fingerprint', () {
+        expect(readConfig(fingerprintA).androidCertSha256Fingerprints, [
+          fingerprintA,
+        ]);
+      });
+
+      test('normalizes lowercase fingerprints to uppercase', () {
+        expect(
+          readConfig(fingerprintA.toLowerCase()).androidCertSha256Fingerprints,
+          [fingerprintA],
+        );
+      });
+
+      test('accepts multiple comma-separated fingerprints', () {
+        expect(
+          readConfig(
+            ' $fingerprintA, $fingerprintB ',
+          ).androidCertSha256Fingerprints,
+          [fingerprintA, fingerprintB],
+        );
+      });
+
+      test('rejects malformed fingerprints', () {
+        final invalidValues = [
+          'invalid-fingerprint',
+          List.filled(20, 'AB').join(':'),
+          List.filled(31, 'AB').join(':'),
+          List.filled(33, 'AB').join(':'),
+          List.filled(32, 'GG').join(':'),
+          fingerprintA.replaceAll(':', ''),
+          '$fingerprintA,',
+          ',$fingerprintA',
+          '$fingerprintA,,$fingerprintB',
+        ];
+
+        for (final value in invalidValues) {
+          expect(
+            () => readConfig(value),
+            throwsFormatException,
+            reason: 'Invalid fingerprint must be rejected: $value',
+          );
+        }
+      });
+
+      test('rejects duplicate fingerprints after normalization', () {
+        expect(
+          () => readConfig('$fingerprintA,${fingerprintA.toLowerCase()}'),
+          throwsFormatException,
+        );
+      });
+
+      test('exposes an immutable fingerprint list', () {
+        final config = readConfig(fingerprintA);
+
+        expect(
+          () => config.androidCertSha256Fingerprints.add(fingerprintB),
+          throwsUnsupportedError,
+        );
+      });
+    });
+
     test('reads authentication configuration', () {
       final config = AuthConfig.fromEnv(EnvConfig.fromMap(validValues));
 
